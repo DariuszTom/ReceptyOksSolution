@@ -1,6 +1,5 @@
 using ReceptyOks.Configuration;
 using SQLite;
-using System.Runtime.CompilerServices;
 
 namespace ReceptyOks.Data;
 

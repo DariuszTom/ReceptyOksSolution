@@ -1,11 +1,10 @@
-﻿namespace ReceptyOks.ViewModels;
+﻿using System.Security.Cryptography;
+namespace ReceptyOks.ViewModels;
 
 public partial class RandomRecipeViewModel(LocalDatabase database, ILogger<RandomRecipeViewModel> logger) : ObservableObject
 {
     private readonly LocalDatabase _database = database;
     private readonly ILogger<RandomRecipeViewModel> _logger = logger;
-    private readonly Random _random = new();
-
     [ObservableProperty]
     private ObservableCollection<CategoryLocal> categories = [];
 
@@ -137,7 +136,7 @@ public partial class RandomRecipeViewModel(LocalDatabase database, ILogger<Rando
             var selectedIngIds = FilterByIngredients ? SelectedIngredients.Select(i => i.Id) : null;
 
             candidates = await _database.GetRecipesByCategoryAndIngriendentsAsync(selectedCatId, selectedIngIds);
-            candidates.RemoveAll(r => r.Id == OldID); // Unikaj powtórzeń
+            candidates.RemoveAll(r => r.Id == OldID);
 
             if (candidates.Count == 0)
             {
@@ -147,7 +146,7 @@ public partial class RandomRecipeViewModel(LocalDatabase database, ILogger<Rando
                 return;
             }
 
-            var randomIndex = _random.Next(candidates.Count);
+            var randomIndex = RandomNumberGenerator.GetInt32(candidates.Count);
             RandomRecipe = candidates[randomIndex];
             HasResult = true;
             OldID = RandomRecipe.Id;
