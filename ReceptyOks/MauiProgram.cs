@@ -69,20 +69,18 @@ public static class MauiProgram
             .AddJsonStream(stream);
 
         // Layer debug-specific overrides when available
-        using (var debugStream = assembly.GetManifestResourceStream("ReceptyOks.appsettings.Debug.json"))
-        {
-            if (debugStream is not null)
-                configBuilder.AddJsonStream(debugStream);
-            var config = configBuilder.Build();
+        using var debugStream = assembly.GetManifestResourceStream("ReceptyOks.appsettings.Debug.json");
+        if (debugStream is not null)
+            configBuilder.AddJsonStream(debugStream);
+        var config = configBuilder.Build();
 
-            builder.Configuration.AddConfiguration(config);
+        builder.Configuration.AddConfiguration(config);
 
-            // Bind to strongly-typed settings
-            var appSettings = new AppSettings();
-            config.Bind(appSettings);
-            builder.Services.AddSingleton(appSettings);
-            builder.Services.AddSingleton<IPreferences>(Preferences.Default);
-            return appSettings;
-        }
+        // Bind to strongly-typed settings
+        var appSettings = new AppSettings();
+        config.Bind(appSettings);
+        builder.Services.AddSingleton(appSettings);
+        builder.Services.AddSingleton<IPreferences>(Preferences.Default);
+        return appSettings;
     }
 }

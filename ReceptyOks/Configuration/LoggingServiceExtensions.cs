@@ -30,7 +30,7 @@ internal static class LoggingServiceExtensions
         builder.Logging.AddSerilog(dispose: true);
 
         // Register Serilog logger instance for DI consumers that request Serilog.ILogger
-        builder.Services.AddSingleton<Serilog.ILogger>(Log.Logger);
+        builder.Services.AddSingleton<ILogger>(Log.Logger);
         return builder;
     }
 }
