@@ -19,7 +19,7 @@ internal static class LoggingServiceExtensions
         ArgumentNullException.ThrowIfNull(appSettings);
 
         Log.Logger = new LoggerConfiguration()
-            .MinimumLevel.Debug()
+            .MinimumLevel.Information()
             .Enrich.FromLogContext()
             .WriteTo.Sink(new SQLiteSink(appSettings.Database.LocalDatabasePath))
 #if DEBUG
