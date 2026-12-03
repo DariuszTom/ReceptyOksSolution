@@ -12,3 +12,6 @@
 - Clear / Save / New conversation commands are disabled while a reply is streaming; Save additionally requires at least one message.
 - `MauiChatDialogService` resolves the current Shell page (falls back to the window root) so alerts are shown on the visible page.
 - Package icon (`icon.png`, rendered from `icon.svg`).
+- `ChatBotViewModel` is no longer registered in DI; `ChatPage` creates it with `ActivatorUtilities` and disposes it when the page is popped, so the root container does not retain disposable instances.
+- A failed `InitializeAsync` can be retried (only an in-flight initialization is shared), and an agent produced after `Dispose()` is disposed instead of leaking.
+- Derived theme resources (`ChatGray400Brush`, `ChatActionButton`, `ChatActionButtonDanger`) are built from the effective palette, so overriding a single `Chat*` color cascades into them.

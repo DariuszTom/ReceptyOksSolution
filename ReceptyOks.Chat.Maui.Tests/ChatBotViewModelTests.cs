@@ -60,6 +60,62 @@ public class ChatBotViewModelTests
     }
 
     [Test]
+    public async Task Dispose_WhileInitializationPending_DisposesLateAgent()
+    {
+        var agent = new Mock<IChatAgent>();
+        var tcs = new TaskCompletionSource<IChatAgent>();
+        var factory = new Mock<IChatAgentFactory>();
+        factory.Setup(f => f.CreateAgentAsync(It.IsAny<CancellationToken>())).Returns(tcs.Task);
+        var vm = new ChatBotViewModel(
+            Mock.Of<IChatConversationStore>(), factory.Object, Mock.Of<IChatAttachmentProvider>(),
+            Mock.Of<IChatDialogService>(), new ChatViewOptions(), NullLogger<ChatBotViewModel>.Instance);
+        var init = vm.InitializeAsync();
+
+        vm.Dispose();
+        tcs.SetResult(agent.Object);
+        await init;
+
+        agent.Verify(a => a.Dispose(), Times.Once);
+    }
+
+    [Test]
+    public async Task InitializeAsync_AfterSynchronousFactoryFailure_RetriesFactory()
+    {
+        var factory = new Mock<IChatAgentFactory>();
+        factory.Setup(f => f.CreateAgentAsync(It.IsAny<CancellationToken>())).Throws<InvalidOperationException>();
+        using var vm = new ChatBotViewModel(
+            Mock.Of<IChatConversationStore>(), factory.Object, Mock.Of<IChatAttachmentProvider>(),
+            Mock.Of<IChatDialogService>(), new ChatViewOptions(), NullLogger<ChatBotViewModel>.Instance);
+
+        await InitializeIgnoringErrorsAsync(vm);
+        await InitializeIgnoringErrorsAsync(vm);
+
+        factory.Verify(f => f.CreateAgentAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Test]
+    public void InitializeAsync_AfterDispose_Throws()
+    {
+        var vm = Create();
+        vm.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => vm.InitializeAsync());
+    }
+
+    // The failure path marshals to MainThread, which is unavailable in the test host; the
+    // resulting fault still completes the task, which is all the retry logic depends on.
+    private static async Task InitializeIgnoringErrorsAsync(ChatBotViewModel vm)
+    {
+        try
+        {
+            await vm.InitializeAsync();
+        }
+        catch
+        {
+        }
+    }
+
+    [Test]
     public void Commands_WhenBusy_AreDisabled()
     {
         using var vm = Create();
