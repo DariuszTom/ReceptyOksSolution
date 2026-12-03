@@ -136,6 +136,8 @@ public partial class ChatBotViewModel : ObservableObject, IDisposable
     /// </summary>
     public Task InitializeAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
         if (_agent is not null)
         {
             return Task.CompletedTask;
