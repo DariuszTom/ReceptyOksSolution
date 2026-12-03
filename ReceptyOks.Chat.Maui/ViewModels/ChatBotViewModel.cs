@@ -144,12 +144,10 @@ public partial class ChatBotViewModel : ObservableObject, IDisposable
             return Task.CompletedTask;
         }
 
+        // Only share a still-running initialization; a completed (failed) one must be retryable.
         return _initializationTask is { IsCompleted: false } running
             ? running
             : _initializationTask = InitializeCoreAsync(cancellationToken);
-    }
-
-        return _initializationTask = InitializeCoreAsync(cancellationToken);
     }
 
     private async Task InitializeCoreAsync(CancellationToken cancellationToken)
