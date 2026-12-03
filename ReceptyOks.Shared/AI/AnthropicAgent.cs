@@ -6,7 +6,7 @@ namespace ReceptyOks.Shared.AI
 {
     public class AnthropicAgent : IDisposable
     {
-        private AnthropicSettings _settings;
+        private readonly AnthropicSettings _settings;
         private byte[] _apiToken;
         private readonly HttpClient? _httpClient;
 
@@ -14,6 +14,13 @@ namespace ReceptyOks.Shared.AI
         {
             _settings = settings ?? throw new ArgumentNullException(nameof(settings));
             _apiToken = apiTok ?? throw new ArgumentNullException(nameof(apiTok));
+        }
+
+        public AnthropicAgent(AnthropicSettings settings, byte[] apiTok, HttpClient httpClient)
+        {
+            _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            _apiToken = apiTok ?? throw new ArgumentNullException(nameof(apiTok));
+            _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         }
 
         public AnthropicAgent(AnthropicSettings settings, HttpClient httpClient)

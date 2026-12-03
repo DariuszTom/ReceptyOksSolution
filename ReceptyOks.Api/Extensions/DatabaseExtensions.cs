@@ -5,7 +5,6 @@ namespace ReceptyOks.Api.Extensions;
 public static class DatabaseExtensions
 {
     public const string ProductionConnectionStringName = "DefaultConnection";
-    public const string DevelopmentConnectionStringName = "receptyoksdb";
 
     /// <summary>
     /// Konfiguruje bazę danych SQL Server.
@@ -29,11 +28,11 @@ public static class DatabaseExtensions
     {
         if (environment.IsDevelopment())
         {
-            var developmentConnectionString = configuration.GetConnectionString(DevelopmentConnectionStringName);
+            var developmentConnectionString = configuration.GetConnectionString(GlobalConstants.APIDatabaseName);
             if (string.IsNullOrWhiteSpace(developmentConnectionString))
             {
                 throw new InvalidOperationException(
-                    $"SQL Server connection string '{DevelopmentConnectionStringName}' is not configured. " +
+                    $"SQL Server connection string '{GlobalConstants.APIDatabaseName}' is not configured. " +
                     "Run the API through the Aspire AppHost (ReceptyOksSolution.AppHost), which starts the local SQL Server container.");
             }
 
