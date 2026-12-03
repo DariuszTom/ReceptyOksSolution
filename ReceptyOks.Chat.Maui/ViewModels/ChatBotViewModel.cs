@@ -141,7 +141,9 @@ public partial class ChatBotViewModel : ObservableObject, IDisposable
             return Task.CompletedTask;
         }
 
-        return _initializationTask ??= InitializeCoreAsync(cancellationToken);
+        return _initializationTask is { IsCompleted: false } running
+            ? running
+            : _initializationTask = InitializeCoreAsync(cancellationToken);
     }
 
     private async Task InitializeCoreAsync(CancellationToken cancellationToken)
