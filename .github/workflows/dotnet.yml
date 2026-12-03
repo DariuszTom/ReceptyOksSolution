@@ -52,3 +52,5 @@ jobs:
       run: dotnet build ReceptyOks_UnitTests/ReceptyOks_UnitTests.csproj --no-restore
     - name: Test
       run: dotnet test ReceptyOks_UnitTests/ReceptyOks_UnitTests.csproj --no-build --verbosity normal /p:CollectCoverage=true /p:CoverletOutputFormat=lcov
+    - name: Test chat package
+      run: dotnet test ReceptyOks.Chat.Maui.Tests/ReceptyOks.Chat.Maui.Tests.csproj --verbosity normal

@@ -1,4 +1,4 @@
-using ReceptyOks.Shared.AI.Chat;
+using ReceptyOks.Chat.Maui.Abstractions;
 
 namespace ReceptyOks.Services;
 
