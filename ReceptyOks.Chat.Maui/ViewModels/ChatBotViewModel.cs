@@ -1,23 +1,27 @@
 using Microsoft.Extensions.AI;
-using ReceptyOks.Shared;
-using ReceptyOks.Shared.AI;
-using ReceptyOks.Shared.AI.Chat;
-using ILogger = Serilog.ILogger;
+using ReceptyOks.Chat.Maui.Abstractions;
+using UraniumUI.Icons.MaterialSymbols;
 
-namespace ReceptyOks.ViewModels;
+namespace ReceptyOks.Chat.Maui.ViewModels;
 
 /// <summary>
-/// ViewModel for the chatbot page, managing conversation with the AI agent.
+/// ViewModel for the chat page, managing a conversation with an <see cref="IChatAgent"/>.
 /// </summary>
-public partial class ChatBotViewModel : ObservableObject
+public partial class ChatBotViewModel : ObservableObject, IDisposable
 {
     private readonly IChatConversationStore _conversationStore;
     private readonly IChatAgentFactory _agentFactory;
-    private readonly ILogger _logger;
     private readonly IChatAttachmentProvider _attachmentService;
-    private IAiAgent? _agent;
+    private readonly IChatDialogService _dialogs;
+    private readonly ChatViewOptions _options;
+    private readonly ILogger<ChatBotViewModel> _logger;
+    private IChatAgent? _agent;
+    private Task? _initializationTask;
     private CancellationTokenSource? _sendCts;
+    private bool _userCancelled;
     private string? _currentConversationId;
+    private readonly Lock _lifetimeLock = new();
+    private bool _disposed;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SendMessageCommand))]
@@ -47,6 +51,9 @@ public partial class ChatBotViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(TakePhotoCommand))]
     [NotifyCanExecuteChangedFor(nameof(PickPdfCommand))]
     [NotifyCanExecuteChangedFor(nameof(PickDocumentCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearConversationCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveConversationCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NewConversationCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -76,6 +83,26 @@ public partial class ChatBotViewModel : ObservableObject
     [ObservableProperty]
     private bool _isLoadingHistory;
 
+    /// <summary>User-facing texts bound by the page.</summary>
+    public ChatStrings Strings => _options.Strings;
+
+    /// <summary>Options the page uses to toggle features.</summary>
+    public ChatViewOptions Options => _options;
+
+    /// <summary>Avatar shown next to the assistant header.</summary>
+    private ImageSource? _avatarSource;
+
+    /// <summary>Avatar shown next to assistant messages (created lazily to stay UI-host independent).</summary>
+    public ImageSource AvatarSource => _avatarSource ??= string.IsNullOrWhiteSpace(_options.AvatarImage)
+        ? new FontImageSource
+        {
+            Glyph = MaterialOutlined.Smart_toy,
+            FontFamily = _options.IconFontFamily,
+            Color = Colors.White,
+            Size = 28,
+        }
+        : ImageSource.FromFile(_options.AvatarImage);
+
     /// <summary>
     /// Gets the collection of chat messages displayed in the UI.
     /// </summary>
@@ -90,40 +117,68 @@ public partial class ChatBotViewModel : ObservableObject
         IChatConversationStore conversationStore,
         IChatAgentFactory agentFactory,
         IChatAttachmentProvider attachmentService,
-        ILogger logger)
+        IChatDialogService dialogs,
+        ChatViewOptions options,
+        ILogger<ChatBotViewModel> logger)
     {
         _conversationStore = conversationStore ?? throw new ArgumentNullException(nameof(conversationStore));
         _agentFactory = agentFactory ?? throw new ArgumentNullException(nameof(agentFactory));
         _attachmentService = attachmentService ?? throw new ArgumentNullException(nameof(attachmentService));
+        _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
+        _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+
+        Messages.CollectionChanged += (_, _) => SaveConversationCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
     /// Initializes the AI agent using the configured <see cref="IChatAgentFactory"/>.
+    /// Concurrent calls (e.g. repeated <c>OnAppearing</c>) share the same initialization.
     /// </summary>
-    public async Task InitializeAsync(CancellationToken cancellationToken = default)
+    public Task InitializeAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
         if (_agent is not null)
         {
-            return; // Already initialized
+            return Task.CompletedTask;
         }
 
+        // Only share a still-running initialization; a completed (failed) one must be retryable.
+        return _initializationTask is { IsCompleted: false } running
+            ? running
+            : _initializationTask = InitializeCoreAsync(cancellationToken);
+    }
+
+    private async Task InitializeCoreAsync(CancellationToken cancellationToken)
+    {
         IsInitializing = true;
         HasInitializationError = false;
         InitializationError = string.Empty;
 
         try
         {
-            _agent = await _agentFactory.CreateAgentAsync(cancellationToken);
+            var agent = await _agentFactory.CreateAgentAsync(cancellationToken);
+
+            lock (_lifetimeLock)
+            {
+                if (_disposed)
+                {
+                    agent.Dispose();
+                    return;
+                }
+
+                _agent = agent;
+            }
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to initialize AI agent");
+            _logger.LogError(ex, "Failed to initialize AI agent");
             await MainThread.InvokeOnMainThreadAsync(() =>
-              {
-                  HasInitializationError = true;
-                  InitializationError = "Nie udało się zainicjalizować asystenta AI. Spróbuj ponownie.";
-              });
+            {
+                HasInitializationError = true;
+                InitializationError = Strings.InitializationFailed;
+            });
         }
         finally
         {
@@ -163,7 +218,6 @@ public partial class ChatBotViewModel : ObservableObject
         var attachment = PendingAttachment;
         PendingAttachment = null;
 
-        // Add user message to UI (including attachment metadata for thumbnail display)
         Messages.Add(new ChatMessageViewModel(userText, isUser: true)
         {
             AttachmentPath = attachment?.FilePath,
@@ -171,87 +225,54 @@ public partial class ChatBotViewModel : ObservableObject
             AttachmentFileName = attachment?.OriginalFileName,
         });
 
-        // Add placeholder for assistant response
         var assistantMessage = new ChatMessageViewModel(string.Empty, isUser: false);
         Messages.Add(assistantMessage);
 
         IsBusy = true;
-        _sendCts = new CancellationTokenSource(GlobalConstants.DefaultCancelationTokenTime * 3);
+        _userCancelled = false;
+        _sendCts = new CancellationTokenSource(_options.SendTimeout);
+
+        void OnChunk(string chunk) => MainThread.BeginInvokeOnMainThread(() => assistantMessage.Content += chunk);
 
         try
         {
-            if (attachment is not null)
-            {
-                if (attachment.IsTextDocument)
-                {
-                    // Text document: inline extracted content into the prompt as fenced context.
-                    var instruction = string.IsNullOrWhiteSpace(userText)
-                        ? "Przeanalizuj załączony dokument."
-                        : userText;
-
-                    var promptText =
-                        $"{instruction}\n\n" +
-                        $"--- Zawartość pliku \"{attachment.OriginalFileName}\" ---\n" +
-                        $"{attachment.TextContent}\n" +
-                        $"--- Koniec pliku ---";
-
-                    await _agent.ChatStreamAsync(
-                        promptText,
-                        chunk => MainThread.BeginInvokeOnMainThread(() => assistantMessage.Content += chunk),
-                        _sendCts.Token).ConfigureAwait(false);
-                }
-                else
-                {
-                    // Multimodal: text + binary attachment (image or PDF).
-                    var promptText = string.IsNullOrWhiteSpace(userText)
-                        ? (attachment.IsPdf
-                            ? "Przeanalizuj załączony dokument PDF."
-                            : "Przeanalizuj załączony obraz.")
-                        : userText;
-
-                    var chatMessage = new ChatMessage(ChatRole.User,
-                    [
-                        new TextContent(promptText),
-                        new DataContent(attachment.Data, attachment.MediaType),
-                    ]);
-
-                    await _agent.ChatStreamAsync(
-                        chatMessage,
-                        chunk => MainThread.BeginInvokeOnMainThread(() => assistantMessage.Content += chunk),
-                        _sendCts.Token).ConfigureAwait(false);
-                }
-            }
-            else
-            {
-                await _agent.ChatStreamAsync(
-                    userText,
-                    chunk => MainThread.BeginInvokeOnMainThread(() => assistantMessage.Content += chunk),
-                    _sendCts.Token).ConfigureAwait(false);
-            }
+            var chatMessage = BuildChatMessage(userText, attachment);
+            await _agent.ChatStreamAsync(chatMessage, OnChunk, _sendCts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
+            var timedOut = !_userCancelled;
+            if (timedOut)
+            {
+                _logger.LogWarning("Chat response timed out after {Timeout}", _options.SendTimeout);
+            }
+
             await MainThread.InvokeOnMainThreadAsync(() =>
             {
                 if (string.IsNullOrEmpty(assistantMessage.Content))
                 {
-                    assistantMessage.Content = "[Anulowano]";
+                    assistantMessage.Content = timedOut ? Strings.TimedOut : Strings.Cancelled;
+                }
+
+                if (timedOut)
+                {
+                    HasError = true;
+                    ErrorMessage = Strings.SendTimedOut;
                 }
             });
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to send chat message");
+            _logger.LogError(ex, "Failed to send chat message");
             await MainThread.InvokeOnMainThreadAsync(() =>
             {
                 HasError = true;
-                ErrorMessage = "Nie udało się wysłać wiadomości. Spróbuj ponownie.";
-                assistantMessage.Content = "[Błąd - spróbuj ponownie]";
+                ErrorMessage = Strings.SendFailed;
+                assistantMessage.Content = Strings.SendFailedPlaceholder;
             });
         }
         finally
         {
-            // Ensure UI-affecting state changes happen on the main thread.
             await MainThread.InvokeOnMainThreadAsync(() =>
             {
                 IsBusy = false;
@@ -259,6 +280,38 @@ public partial class ChatBotViewModel : ObservableObject
                 _sendCts = null;
             });
         }
+    }
+
+    internal ChatMessage BuildChatMessage(string userText, ChatAttachment? attachment)
+    {
+        if (attachment is null)
+        {
+            return new ChatMessage(ChatRole.User, userText);
+        }
+
+        if (attachment.IsTextDocument)
+        {
+            // Text document: inline extracted content into the prompt as fenced context.
+            var instruction = string.IsNullOrWhiteSpace(userText) ? Strings.AnalyzeDocumentPrompt : userText;
+            var promptText =
+                $"{instruction}\n\n" +
+                $"{string.Format(Strings.DocumentContentHeaderFormat, attachment.OriginalFileName)}\n" +
+                $"{attachment.TextContent}\n" +
+                Strings.DocumentContentFooter;
+
+            return new ChatMessage(ChatRole.User, promptText);
+        }
+
+        // Multimodal: text + binary attachment (image or PDF).
+        var text = string.IsNullOrWhiteSpace(userText)
+            ? (attachment.IsPdf ? Strings.AnalyzePdfPrompt : Strings.AnalyzeImagePrompt)
+            : userText;
+
+        return new ChatMessage(ChatRole.User,
+        [
+            new TextContent(text),
+            new DataContent(attachment.Data, attachment.MediaType),
+        ]);
     }
 
     private bool CanCancel => IsBusy;
@@ -269,6 +322,7 @@ public partial class ChatBotViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanCancel))]
     private void Cancel()
     {
+        _userCancelled = true;
         _sendCts?.Cancel();
     }
 
@@ -290,11 +344,11 @@ public partial class ChatBotViewModel : ObservableObject
 
         try
         {
-            await Launcher.Default.OpenAsync(uri);
+            await _dialogs.OpenUriAsync(uri);
         }
         catch (Exception ex)
         {
-            _logger.Warning(ex, "Failed to open link {Url}", url);
+            _logger.LogWarning(ex, "Failed to open link {Url}", url);
         }
     }
 
@@ -307,58 +361,46 @@ public partial class ChatBotViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanPickAttachment))]
     private async Task ShowAttachmentOptionsAsync()
     {
-        _logger.Information("ShowAttachmentOptionsAsync invoked (IsBusy={IsBusy}, IsInitializing={IsInit}, HasPending={HasPending})",
-            IsBusy, IsInitializing, PendingAttachment is not null);
-
-        var page = Application.Current?.Windows?.FirstOrDefault()?.Page;
-        if (page is null)
+        var buttons = new List<string>(4);
+        if (_options.EnableCamera)
         {
-            _logger.Warning("Cannot show attachment options: no active page");
-            return;
+            buttons.Add(Strings.AttachmentTakePhoto);
         }
+        buttons.Add(Strings.AttachmentPickImage);
+        buttons.Add(Strings.AttachmentPickPdf);
+        buttons.Add(Strings.AttachmentPickDocument);
 
         string? choice;
         try
         {
-            // RelayCommand handlers already run on the UI thread in .NET MAUI, so no
-            // MainThread marshalling is required here.
-            choice = await page.DisplayActionSheetAsync(
-                "Dodaj załącznik",
-                "Anuluj",
-                null,
-                FlowDirection.MatchParent,
-                "Zrób zdjęcie",
-                "Wybierz z galerii",
-                "Wybierz plik PDF",
-                "Wybierz dokument (TXT, DOCX, ...)");
+            choice = await _dialogs.DisplayActionSheetAsync(Strings.AttachmentMenuTitle, Strings.Cancel, [.. buttons]);
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to display attachment action sheet");
+            _logger.LogError(ex, "Failed to display attachment action sheet");
             return;
         }
 
-        _logger.Information("Attachment action sheet result: {Choice}", choice ?? "<null>");
-
-        if (string.IsNullOrEmpty(choice) || choice == "Anuluj")
+        if (string.IsNullOrEmpty(choice) || choice == Strings.Cancel)
         {
             return;
         }
 
-        switch (choice)
+        if (choice == Strings.AttachmentTakePhoto)
         {
-            case "Zrób zdjęcie":
-                await TakePhotoAsync().ConfigureAwait(false);
-                break;
-            case "Wybierz z galerii":
-                await PickImageAsync().ConfigureAwait(false);
-                break;
-            case "Wybierz plik PDF":
-                await PickPdfAsync().ConfigureAwait(false);
-                break;
-            case "Wybierz dokument (TXT, DOCX, ...)":
-                await PickDocumentAsync().ConfigureAwait(false);
-                break;
+            await TakePhotoAsync().ConfigureAwait(false);
+        }
+        else if (choice == Strings.AttachmentPickImage)
+        {
+            await PickImageAsync().ConfigureAwait(false);
+        }
+        else if (choice == Strings.AttachmentPickPdf)
+        {
+            await PickPdfAsync().ConfigureAwait(false);
+        }
+        else if (choice == Strings.AttachmentPickDocument)
+        {
+            await PickDocumentAsync().ConfigureAwait(false);
         }
     }
 
@@ -403,7 +445,6 @@ public partial class ChatBotViewModel : ObservableObject
         var attachment = PendingAttachment;
         PendingAttachment = null;
 
-        // Best-effort cleanup of the on-disk copy (message hasn't been sent yet).
         if (attachment is not null)
         {
             _attachmentService.DeleteAttachment(attachment.FilePath);
@@ -420,10 +461,12 @@ public partial class ChatBotViewModel : ObservableObject
         return MainThread.InvokeOnMainThreadAsync(() => PendingAttachment = attachment);
     }
 
+    private bool CanModifyConversation => !IsBusy;
+
     /// <summary>
     /// Clears all messages and resets the conversation.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanModifyConversation))]
     private void ClearConversation()
     {
         Messages.Clear();
@@ -468,9 +511,6 @@ public partial class ChatBotViewModel : ObservableObject
         IsHistorySheetOpen = false;
     }
 
-    /// <summary>
-    /// Loads all saved conversations from the database.
-    /// </summary>
     private async Task LoadConversationsAsync()
     {
         if (IsLoadingHistory)
@@ -485,24 +525,24 @@ public partial class ChatBotViewModel : ObservableObject
             var conversations = await _conversationStore.GetConversationsAsync().ConfigureAwait(false);
 
             await MainThread.InvokeOnMainThreadAsync(() =>
-              {
-                  Conversations.Clear();
-                  foreach (var conv in conversations)
-                  {
-                      Conversations.Add(new ConversationHistoryItemViewModel(
-                    conv.Id,
-                         conv.Title ?? "Rozmowa bez tytułu",
-                               conv.UpdatedAt));
-                  }
-              });
+            {
+                Conversations.Clear();
+                foreach (var conv in conversations)
+                {
+                    Conversations.Add(new ConversationHistoryItemViewModel(
+                        conv.Id,
+                        conv.Title ?? Strings.UntitledConversation,
+                        conv.UpdatedAt));
+                }
+            });
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to load conversations");
+            _logger.LogError(ex, "Failed to load conversations");
         }
         finally
         {
-            IsLoadingHistory = false;
+            await MainThread.InvokeOnMainThreadAsync(() => IsLoadingHistory = false);
         }
     }
 
@@ -522,17 +562,15 @@ public partial class ChatBotViewModel : ObservableObject
             var conversation = await _conversationStore.GetConversationAsync(item.Id).ConfigureAwait(false);
             if (conversation is null)
             {
-                _logger.Warning("Conversation {Id} not found", item.Id);
+                _logger.LogWarning("Conversation {Id} not found", item.Id);
                 return;
             }
 
-            // Load the conversation thread into the agent
             await _agent.LoadConversationAsync(conversation.SerializedThread, conversation.Id).ConfigureAwait(false);
             _currentConversationId = conversation.Id;
 
-            // Extract and display conversation history in UI. Attachments (image/PDF) embedded in the
-            // saved session are rematerialised onto disk so that thumbnails render correctly.
-            var history = ConversationHistoryParser.Parse(conversation.SerializedThread);
+            // Attachments embedded in the saved thread are rematerialised onto disk so thumbnails render.
+            var history = _agent.GetHistory(conversation.SerializedThread);
 
             var viewModels = new List<ChatMessageViewModel>(history.Count);
             foreach (var message in history)
@@ -549,7 +587,7 @@ public partial class ChatBotViewModel : ObservableObject
                     }
                     catch (Exception ex)
                     {
-                        _logger.Warning(ex, "Failed to materialize attachment from history");
+                        _logger.LogWarning(ex, "Failed to materialize attachment from history");
                     }
                 }
 
@@ -562,21 +600,21 @@ public partial class ChatBotViewModel : ObservableObject
             }
 
             await MainThread.InvokeOnMainThreadAsync(() =>
-                     {
-                         Messages.Clear();
+            {
+                Messages.Clear();
 
-                         foreach (var vm in viewModels)
-                         {
-                             Messages.Add(vm);
-                         }
+                foreach (var vm in viewModels)
+                {
+                    Messages.Add(vm);
+                }
 
-                         if (viewModels.Count == 0)
-                         {
-                             Messages.Add(new ChatMessageViewModel($"[Załadowano rozmowę: {item.Title}]", isUser: false));
-                         }
-                     });
+                if (viewModels.Count == 0)
+                {
+                    Messages.Add(new ChatMessageViewModel(
+                        string.Format(Strings.ConversationLoadedFormat, item.Title), isUser: false));
+                }
+            });
 
-            // Remove attachment files that no longer belong to the newly loaded conversation.
             var keepPaths = viewModels
                 .Select(vm => vm.AttachmentPath)
                 .Where(p => !string.IsNullOrEmpty(p))
@@ -586,11 +624,11 @@ public partial class ChatBotViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to load conversation {Id}", item.Id);
+            _logger.LogError(ex, "Failed to load conversation {Id}", item.Id);
             await MainThread.InvokeOnMainThreadAsync(() =>
             {
                 HasError = true;
-                ErrorMessage = "Nie udało się załadować rozmowy.";
+                ErrorMessage = Strings.LoadConversationFailed;
             });
         }
         finally
@@ -599,10 +637,12 @@ public partial class ChatBotViewModel : ObservableObject
         }
     }
 
+    private bool CanSaveConversation => !IsBusy && Messages.Count > 0;
+
     /// <summary>
-    /// Saves the current conversation to the database.
+    /// Saves the current conversation to the store.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanSaveConversation))]
     private async Task SaveConversationAsync()
     {
         if (_agent is null || Messages.Count == 0) return;
@@ -614,29 +654,39 @@ public partial class ChatBotViewModel : ObservableObject
             var serializedThread = await _agent.SaveConversationAsync().ConfigureAwait(false);
             _currentConversationId ??= Guid.NewGuid().ToString();
 
-            // Generate a title from the first user message
             var firstUserMessage = Messages.FirstOrDefault(m => m.IsUser);
-            var title = firstUserMessage?.Content?.Length > 50
-            ? firstUserMessage.Content[..50] + "..."
-            : firstUserMessage?.Content ?? "Rozmowa";
+            var title = BuildTitle(firstUserMessage?.Content);
 
             await _conversationStore.SaveConversationAsync(_currentConversationId, title, serializedThread).ConfigureAwait(false);
 
-            _logger.Information("Conversation saved with ID {Id}", _currentConversationId);
+            _logger.LogInformation("Conversation saved with ID {Id}", _currentConversationId);
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to save conversation");
+            _logger.LogError(ex, "Failed to save conversation");
             await MainThread.InvokeOnMainThreadAsync(() =>
-             {
-                 HasError = true;
-                 ErrorMessage = "Nie udało się zapisać rozmowy.";
-             });
+            {
+                HasError = true;
+                ErrorMessage = Strings.SaveConversationFailed;
+            });
         }
         finally
         {
             await MainThread.InvokeOnMainThreadAsync(() => IsBusy = false);
         }
+    }
+
+    internal string BuildTitle(string? firstUserMessage)
+    {
+        if (string.IsNullOrWhiteSpace(firstUserMessage))
+        {
+            return Strings.DefaultConversationTitle;
+        }
+
+        var max = Math.Max(1, _options.MaxTitleLength);
+        return firstUserMessage.Length > max
+            ? firstUserMessage[..max] + "..."
+            : firstUserMessage;
     }
 
     /// <summary>
@@ -652,31 +702,29 @@ public partial class ChatBotViewModel : ObservableObject
             await _conversationStore.DeleteConversationAsync(item.Id).ConfigureAwait(false);
 
             await MainThread.InvokeOnMainThreadAsync(() =>
-                  {
-                      Conversations.Remove(item);
-                  });
-
-            // If the deleted conversation is the current one, clear it
-            if (_currentConversationId == item.Id)
             {
-                ClearConversation();
-            }
+                Conversations.Remove(item);
 
-            _logger.Information("Conversation {Id} deleted", item.Id);
+                if (_currentConversationId == item.Id)
+                {
+                    ClearConversation();
+                }
+            });
+
+            _logger.LogInformation("Conversation {Id} deleted", item.Id);
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to delete conversation {Id}", item.Id);
+            _logger.LogError(ex, "Failed to delete conversation {Id}", item.Id);
         }
     }
 
     /// <summary>
     /// Starts a new conversation, saving the current one if it has messages.
     /// </summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanModifyConversation))]
     private async Task NewConversationAsync()
     {
-        // Save current conversation if it has messages
         if (Messages.Count > 0 && _agent is not null)
         {
             await SaveConversationAsync();
@@ -685,54 +733,28 @@ public partial class ChatBotViewModel : ObservableObject
         ClearConversation();
         IsHistorySheetOpen = false;
     }
-}
 
-/// <summary>
-/// Represents a single chat message for display in the UI.
-/// </summary>
-public partial class ChatMessageViewModel(string content, bool isUser) : ObservableObject
-{
-    [ObservableProperty]
-    private string _content = content;
+    /// <summary>Cancels any in-flight request and releases the underlying agent.</summary>
+    public void Dispose()
+    {
+        IChatAgent? agent;
+        lock (_lifetimeLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
 
-    /// <summary>
-    /// Gets a value indicating whether this message is from the user.
-    /// </summary>
-    public bool IsUser { get; } = isUser;
+            agent = _agent;
+            _agent = null;
+        }
 
-    /// <summary>
-    /// Gets a value indicating whether this message is from the assistant.
-    /// </summary>
-    public bool IsAssistant => !IsUser;
+        _sendCts?.Cancel();
+        _sendCts?.Dispose();
+        _sendCts = null;
 
-    /// <summary>Absolute path to the persisted attachment file, if any.</summary>
-    public string? AttachmentPath { get; init; }
-
-    /// <summary>MIME type of the attachment (e.g. image/jpeg, application/pdf).</summary>
-    public string? AttachmentMediaType { get; init; }
-
-    /// <summary>Original file name shown to the user.</summary>
-    public string? AttachmentFileName { get; init; }
-
-    public bool HasAttachment => !string.IsNullOrEmpty(AttachmentPath);
-
-    public bool HasImageAttachment =>
-        HasAttachment && (AttachmentMediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ?? false);
-
-    public bool HasPdfAttachment =>
-        HasAttachment && string.Equals(AttachmentMediaType, System.Net.Mime.MediaTypeNames.Application.Pdf, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>True when the attachment is a text-based document (TXT/MD/CSV/DOCX/...)—not an image nor a PDF.</summary>
-    public bool HasDocumentAttachment => HasAttachment && !HasImageAttachment && !HasPdfAttachment;
-}
-
-/// <summary>
-/// Represents a conversation history item for display in the history list.
-/// </summary>
-public sealed class ConversationHistoryItemViewModel(string id, string title, DateTimeOffset updatedAt)
-{
-    public string Id { get; } = id;
-    public string Title { get; } = title;
-    public DateTimeOffset UpdatedAt { get; } = updatedAt;
-    public string FormattedDate => UpdatedAt.LocalDateTime.ToString("dd MMM yyyy, HH:mm");
+        agent?.Dispose();
+        GC.SuppressFinalize(this);
+    }
 }

@@ -39,7 +39,7 @@ public partial class SettingsViewModel : ObservableObject
                     "Nowa wersja dostępna",
                     $"Dostępna jest nowa wersja aplikacji ({latest?.TagName}). Czy chcesz pobrać aktualizację?",
                     "Pobierz", "Anuluj");
-                if (result)
+                if (result && !string.IsNullOrEmpty(apkAsset.DownloadUrl))
                 {
                     await Launcher.Default.OpenAsync(apkAsset.DownloadUrl);
                 }

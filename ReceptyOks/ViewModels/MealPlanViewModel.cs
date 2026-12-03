@@ -15,7 +15,7 @@ public partial class MealPlanViewModel : ObservableObject
     private readonly LocalDatabase _database;
     private readonly ILogger<MealPlanViewModel> _logger;
     private readonly IAgentToolsRegistrar _toolsRegistrar;
-    private AiAgent _agent;
+    private AiAgent? _agent;
 
     [ObservableProperty]
     private DateTime currentWeekStart;

@@ -1,4 +1,4 @@
-using ReceptyOks.Shared.AI.Chat;
+using ReceptyOks.Chat.Maui.Abstractions;
 
 namespace ReceptyOks.Services;
 
@@ -12,7 +12,7 @@ public sealed class LocalChatConversationStore(ILocalDatabase database) : IChatC
     public async Task<IReadOnlyList<ChatConversation>> GetConversationsAsync(CancellationToken cancellationToken = default)
     {
         var conversations = await _database.GetConversationsAsync().ConfigureAwait(false);
-        return conversations.Select(ToModel).ToList();
+        return [.. conversations.Select(ToModel)];
     }
 
     public async Task<ChatConversation?> GetConversationAsync(string id, CancellationToken cancellationToken = default)

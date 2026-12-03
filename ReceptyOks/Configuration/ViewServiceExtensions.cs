@@ -22,7 +22,6 @@ internal static class ViewServiceExtensions
         services.AddTransient<LogsPage>();
         services.AddTransient<RandomRecipePage>();
         services.AddTransient<LoginPage>();
-        services.AddTransient<ChatBotPage>();
         services.AddTransient<MealPlanPage>();
         services.AddTransient<ShopingListPage>();
         services.AddTransient<UserDetailsPage>();

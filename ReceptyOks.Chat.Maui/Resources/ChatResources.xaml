@@ -1,0 +1,31 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ResourceDictionary xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                    x:Class="ReceptyOks.Chat.Maui.Resources.ChatResources">
+
+    <!--
+        Default palette. Any key can be overridden by defining the same key in Application.Resources.
+        Derived resources (ChatGray400Brush, ChatActionButton, ChatActionButtonDanger) are built in
+        ChatTheme.cs from the effective palette so single-color overrides cascade into them.
+    -->
+    <Color x:Key="ChatPrimary">#512BD4</Color>
+    <Color x:Key="ChatWhite">White</Color>
+    <Color x:Key="ChatGray50">#F5F5F5</Color>
+    <Color x:Key="ChatGray100">#E1E1E1</Color>
+    <Color x:Key="ChatGray200">#C8C8C8</Color>
+    <Color x:Key="ChatGray300">#ACACAC</Color>
+    <Color x:Key="ChatGray400">#919191</Color>
+    <Color x:Key="ChatGray500">#6E6E6E</Color>
+    <Color x:Key="ChatGray600">#525252</Color>
+    <Color x:Key="ChatGray700">#404040</Color>
+    <Color x:Key="ChatGray800">#303030</Color>
+    <Color x:Key="ChatGray900">#212121</Color>
+
+    <LinearGradientBrush x:Key="ChatDarkBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#0a0a0a" Offset="0.0"/>
+        <GradientStop Color="#1a1a1a" Offset="0.6"/>
+        <GradientStop Color="#2a1f1a" Offset="0.95"/>
+        <GradientStop Color="#3d2a5c" Offset="1.3"/>
+    </LinearGradientBrush>
+
+</ResourceDictionary>

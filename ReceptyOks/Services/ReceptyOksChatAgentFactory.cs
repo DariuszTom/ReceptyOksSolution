@@ -1,6 +1,6 @@
+using ReceptyOks.Chat.Maui.Abstractions;
 using ReceptyOks.Interfaces;
 using ReceptyOks.Shared.AI;
-using ReceptyOks.Shared.AI.Chat;
 
 namespace ReceptyOks.Services;
 
@@ -13,7 +13,7 @@ public sealed class ReceptyOksChatAgentFactory(AiChatClientFactory chatClientFac
     private readonly AiChatClientFactory _chatClientFactory = chatClientFactory ?? throw new ArgumentNullException(nameof(chatClientFactory));
     private readonly IAgentToolsRegistrar _toolsRegistrar = toolsRegistrar ?? throw new ArgumentNullException(nameof(toolsRegistrar));
 
-    public async Task<IAiAgent> CreateAgentAsync(CancellationToken cancellationToken = default)
+    public async Task<IChatAgent> CreateAgentAsync(CancellationToken cancellationToken = default)
     {
         var settings = new AnthropicSettings();
 
@@ -26,6 +26,6 @@ public sealed class ReceptyOksChatAgentFactory(AiChatClientFactory chatClientFac
 
         var agent = new AiAgent(_chatClientFactory.CreateChatClient(settings), prompt);
         _toolsRegistrar.RegisterTools(agent, AgentToolGroup.Recipes, AgentToolGroup.HomeSeeker, AgentToolGroup.Web);
-        return agent;
+        return new AiAgentChatAdapter(agent);
     }
 }

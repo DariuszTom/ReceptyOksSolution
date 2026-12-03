@@ -1,4 +1,4 @@
-namespace ReceptyOks.Shared.AI.Chat;
+namespace ReceptyOks.Chat.Maui.Abstractions;
 
 /// <summary>
 /// Represents a single attachment prepared for a chat message.
@@ -27,7 +27,8 @@ public sealed record ChatAttachment(
 }
 
 /// <summary>
-/// Picks, persists and cleans up chat attachments. Implementations are platform specific.
+/// Picks, persists and cleans up chat attachments. A default implementation
+/// (<see cref="Services.AttachmentService"/>) is registered by <c>UseChatView</c>.
 /// </summary>
 public interface IChatAttachmentProvider
 {

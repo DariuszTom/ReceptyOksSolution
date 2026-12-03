@@ -23,7 +23,6 @@ internal static class ViewModelServiceExtensions
         services.AddTransient<RandomRecipeViewModel>();
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<LoginViewModel>();
-        services.AddTransient<ChatBotViewModel>();
         services.AddTransient<MealPlanViewModel>();
         services.AddTransient<ShopingListViewModel>();
         services.AddTransient<UserDetailsViewModel>();

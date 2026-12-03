@@ -1,32 +1,35 @@
 using System.Net.Mime;
 using System.Text;
-using ReceptyOks.Configuration;
-using ReceptyOks.Shared.AI.Chat;
-using ILogger = Serilog.ILogger;
+using ReceptyOks.Chat.Maui.Abstractions;
 
-namespace ReceptyOks.Services;
+namespace ReceptyOks.Chat.Maui.Services;
 
 /// <summary>
 /// Handles picking (from gallery / camera / file system) and persisting chat attachments.
-/// Supported types: images (JPEG, PNG, GIF, WebP, HEIC) and PDF documents.
+/// Supported types: images (JPEG, PNG, GIF, WebP, HEIC), PDF documents and text-based documents.
 /// Files are copied to <see cref="FileSystem.AppDataDirectory"/> so they survive across sessions
 /// and can be referenced by saved conversations.
 /// </summary>
 public sealed class AttachmentService : IChatAttachmentProvider
 {
-    /// <summary>Anthropic Claude image size hard limit (~5 MB).</summary>
+    /// <summary>Image size hard limit (~5 MB, matches common LLM provider limits).</summary>
     private const long MaxImageBytes = 5 * 1024 * 1024;
 
-    /// <summary>PDF size limit accepted by Anthropic Claude (~32 MB per request, we cap earlier).</summary>
+    /// <summary>PDF size limit (~10 MB).</summary>
     private const long MaxPdfBytes = 10 * 1024 * 1024;
 
-    /// <summary>Text document size limit (~2 MB of source bytes, which decodes to ~500k tokens worst case).</summary>
+    /// <summary>Text document size limit (~2 MB of source bytes).</summary>
     private const long MaxTextDocumentBytes = 2 * 1024 * 1024;
 
     /// <summary>Character cap for extracted text inlined in the prompt.</summary>
     private const int MaxTextCharacters = 200_000;
 
+    private const int PhotoMaxDimension = 1280;
+    private const int PhotoCompressionQuality = 75;
+
     private const string AttachmentsFolderName = "chat-attachments";
+
+    private const string DocxMediaType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
     private static readonly HashSet<string> AllowedImageMediaTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -55,15 +58,58 @@ public sealed class AttachmentService : IChatAttachmentProvider
         [".ini"] = MediaTypeNames.Text.Plain,
         [".yaml"] = "text/yaml",
         [".yml"] = "text/yaml",
-        [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        [".docx"] = DocxMediaType,
     };
 
-    private readonly ILogger _logger;
+    private static readonly FilePickerFileType PdfFileType = new(new Dictionary<DevicePlatform, IEnumerable<string>>
+    {
+        { DevicePlatform.Android, [MediaTypeNames.Application.Pdf] },
+        { DevicePlatform.iOS, ["com.adobe.pdf"] },
+        { DevicePlatform.WinUI, [".pdf"] },
+        { DevicePlatform.MacCatalyst, ["pdf"] },
+    });
 
-    public AttachmentService(ILogger logger)
+    private static readonly FilePickerFileType TextDocumentFileType = new(new Dictionary<DevicePlatform, IEnumerable<string>>
+    {
+        {
+            DevicePlatform.Android,
+            [
+                MediaTypeNames.Text.Plain, MediaTypeNames.Text.Markdown, MediaTypeNames.Text.Csv, MediaTypeNames.Text.Html,
+                MediaTypeNames.Application.Json, MediaTypeNames.Application.Xml,
+                DocxMediaType,
+            ]
+        },
+        {
+            DevicePlatform.iOS,
+            [
+                "public.plain-text", "public.text", "public.comma-separated-values-text",
+                "public.html", "public.json", "public.xml",
+                "org.openxmlformats.wordprocessingml.document",
+            ]
+        },
+        {
+            DevicePlatform.WinUI,
+            [
+                ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".xml",
+                ".html", ".htm", ".log", ".ini", ".yaml", ".yml", ".docx",
+            ]
+        },
+        {
+            DevicePlatform.MacCatalyst,
+            ["txt", "md", "csv", "json", "xml", "html", "docx"]
+        },
+    });
+
+    private readonly ILogger<AttachmentService> _logger;
+    private readonly ChatViewOptions _options;
+
+    private ChatStrings _strings => _options.Strings;
+
+    public AttachmentService(ILogger<AttachmentService> logger, ChatViewOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(logger);
         _logger = logger;
+        _options = options ?? new ChatViewOptions();
     }
 
     /// <summary>
@@ -87,20 +133,14 @@ public sealed class AttachmentService : IChatAttachmentProvider
         {
             var options = new PickOptions
             {
-                PickerTitle = "Wybierz plik PDF",
-                FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
-                {
-                    { DevicePlatform.Android, new[] { MediaTypeNames.Application.Pdf } },
-                    { DevicePlatform.iOS,     new[] { "com.adobe.pdf" } },
-                    { DevicePlatform.WinUI,   new[] { ".pdf" } },
-                    { DevicePlatform.MacCatalyst, new[] { "pdf" } },
-                }),
+                PickerTitle = _strings.PickPdfTitle,
+                FileTypes = PdfFileType,
             };
 
             var result = await FilePicker.Default.PickAsync(options).ConfigureAwait(false);
             if (result is null)
             {
-                _logger.Information("PDF picker returned null (user cancelled)");
+                _logger.LogInformation("PDF picker returned null (user cancelled)");
                 return null;
             }
 
@@ -109,7 +149,7 @@ public sealed class AttachmentService : IChatAttachmentProvider
             var extension = Path.GetExtension(result.FileName);
             if (!string.Equals(extension, ".pdf", StringComparison.OrdinalIgnoreCase))
             {
-                _logger.Warning("User selected non-PDF file: {FileName} (ContentType={ContentType})",
+                _logger.LogWarning("User selected non-PDF file: {FileName} (ContentType={ContentType})",
                     result.FileName, result.ContentType);
                 return null;
             }
@@ -119,12 +159,12 @@ public sealed class AttachmentService : IChatAttachmentProvider
         }
         catch (PermissionException ex)
         {
-            _logger.Warning(ex, "Permission denied when picking PDF");
+            _logger.LogWarning(ex, "Permission denied when picking PDF");
             return null;
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to pick PDF attachment");
+            _logger.LogError(ex, "Failed to pick PDF attachment");
             return null;
         }
     }
@@ -139,48 +179,21 @@ public sealed class AttachmentService : IChatAttachmentProvider
         {
             var options = new PickOptions
             {
-                PickerTitle = "Wybierz dokument",
-                FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
-                {
-                    { DevicePlatform.Android, new[]
-                        {
-                            MediaTypeNames.Text.Plain, MediaTypeNames.Text.Markdown, MediaTypeNames.Text.Csv, MediaTypeNames.Text.Html,
-                            MediaTypeNames.Application.Json, MediaTypeNames.Application.Xml,
-                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                        }
-                    },
-                    { DevicePlatform.iOS, new[]
-                        {
-                            "public.plain-text", "public.text", "public.comma-separated-values-text",
-                            "public.html", "public.json", "public.xml",
-                            "org.openxmlformats.wordprocessingml.document",
-                        }
-                    },
-                    { DevicePlatform.WinUI, new[]
-                        {
-                            ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".xml",
-                            ".html", ".htm", ".log", ".ini", ".yaml", ".yml", ".docx",
-                        }
-                    },
-                    { DevicePlatform.MacCatalyst, new[]
-                        {
-                            "txt", "md", "csv", "json", "xml", "html", "docx",
-                        }
-                    },
-                }),
+                PickerTitle = _strings.PickDocumentTitle,
+                FileTypes = TextDocumentFileType,
             };
 
             var result = await FilePicker.Default.PickAsync(options).ConfigureAwait(false);
             if (result is null)
             {
-                _logger.Information("Document picker returned null (user cancelled)");
+                _logger.LogInformation("Document picker returned null (user cancelled)");
                 return null;
             }
 
             var extension = Path.GetExtension(result.FileName);
             if (!TextDocumentMediaTypes.TryGetValue(extension, out var mediaType))
             {
-                _logger.Warning("Unsupported document extension: {Extension} ({FileName})",
+                _logger.LogWarning("Unsupported document extension: {Extension} ({FileName})",
                     extension, result.FileName);
                 return null;
             }
@@ -191,12 +204,12 @@ public sealed class AttachmentService : IChatAttachmentProvider
         }
         catch (PermissionException ex)
         {
-            _logger.Warning(ex, "Permission denied when picking document");
+            _logger.LogWarning(ex, "Permission denied when picking document");
             return null;
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to pick document attachment");
+            _logger.LogError(ex, "Failed to pick document attachment");
             return null;
         }
     }
@@ -207,10 +220,6 @@ public sealed class AttachmentService : IChatAttachmentProvider
     /// The file name is derived from a SHA-256 content hash so that repeated calls with the same
     /// bytes reuse the existing file instead of duplicating it.
     /// </summary>
-    /// <param name="data">Raw file bytes.</param>
-    /// <param name="mediaType">MIME type (e.g. image/jpeg, application/pdf).</param>
-    /// <param name="originalFileName">Optional file name to preserve for display.</param>
-    /// <returns>The materialised attachment, or <c>null</c> when <paramref name="data"/> is empty.</returns>
     public async Task<ChatAttachment?> MaterializeAsync(
         byte[] data,
         string mediaType,
@@ -233,12 +242,12 @@ public sealed class AttachmentService : IChatAttachmentProvider
 
         if (File.Exists(storedPath) && new FileInfo(storedPath).Length == data.Length)
         {
-            _logger.Debug("Reusing existing materialized attachment: {Path}", storedPath);
+            _logger.LogDebug("Reusing existing materialized attachment: {Path}", storedPath);
         }
         else
         {
             await File.WriteAllBytesAsync(storedPath, data, cancellationToken).ConfigureAwait(false);
-            _logger.Information("Materialized attachment from history: {Path} ({Size} bytes, {MediaType})",
+            _logger.LogInformation("Materialized attachment from history: {Path} ({Size} bytes, {MediaType})",
                 storedPath, data.Length, mediaType);
         }
 
@@ -254,10 +263,7 @@ public sealed class AttachmentService : IChatAttachmentProvider
         ArgumentNullException.ThrowIfNull(keepFilePaths);
 
         var folder = Path.Combine(FileSystem.AppDataDirectory, AttachmentsFolderName);
-        if (!Directory.Exists(folder))
-        {
-            return;
-        }
+        if (!Directory.Exists(folder)) return;
 
         var keep = new HashSet<string>(
             keepFilePaths.Where(p => !string.IsNullOrWhiteSpace(p))!,
@@ -265,19 +271,16 @@ public sealed class AttachmentService : IChatAttachmentProvider
 
         foreach (var file in Directory.EnumerateFiles(folder))
         {
-            if (keep.Contains(file))
-            {
-                continue;
-            }
+            if (keep.Contains(file)) continue;
 
             try
             {
                 File.Delete(file);
-                _logger.Debug("Deleted orphan attachment {Path}", file);
+                _logger.LogDebug("Deleted orphan attachment {Path}", file);
             }
             catch (Exception ex)
             {
-                _logger.Warning(ex, "Failed to delete orphan attachment {Path}", file);
+                _logger.LogWarning(ex, "Failed to delete orphan attachment {Path}", file);
             }
         }
     }
@@ -286,11 +289,8 @@ public sealed class AttachmentService : IChatAttachmentProvider
     /// Deletes a persisted attachment file from disk. Missing files are ignored.
     /// </summary>
     public void DeleteAttachment(string? filePath)
-    {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return;
-        }
+    {  
+        if (string.IsNullOrWhiteSpace(filePath)) return;
 
         try
         {
@@ -301,9 +301,19 @@ public sealed class AttachmentService : IChatAttachmentProvider
         }
         catch (Exception ex)
         {
-            _logger.Warning(ex, "Failed to delete attachment {Path}", filePath);
+            _logger.LogWarning(ex, "Failed to delete attachment {Path}", filePath);
         }
     }
+
+    private static MediaPickerOptions CreatePhotoOptions(string title) => new()
+    {
+        Title = title,
+        MaximumWidth = PhotoMaxDimension,
+        MaximumHeight = PhotoMaxDimension,
+        CompressionQuality = PhotoCompressionQuality,
+        RotateImage = true,
+        SelectionLimit = 1,
+    };
 
     private async Task<ChatAttachment?> PickImageInternalAsync(bool useCamera, CancellationToken cancellationToken)
     {
@@ -311,7 +321,7 @@ public sealed class AttachmentService : IChatAttachmentProvider
         {
             if (useCamera && !MediaPicker.Default.IsCaptureSupported)
             {
-                _logger.Warning("Photo capture is not supported on this device");
+                _logger.LogWarning("Photo capture is not supported on this device");
                 return null;
             }
 
@@ -319,19 +329,16 @@ public sealed class AttachmentService : IChatAttachmentProvider
             if (useCamera)
             {
                 result = await MediaPicker.Default.CapturePhotoAsync(
-                    DefaultAppPhotoOptions.CreatePhotoOptions("Zrób zdjęcie")).ConfigureAwait(false);
+                    CreatePhotoOptions(_strings.TakePhotoTitle)).ConfigureAwait(false);
             }
             else
             {
                 var photos = await MediaPicker.Default.PickPhotosAsync(
-                    DefaultAppPhotoOptions.CreatePhotoOptions("Wybierz zdjęcie")).ConfigureAwait(false);
+                    CreatePhotoOptions(_strings.PickPhotoTitle)).ConfigureAwait(false);
                 result = photos?.FirstOrDefault();
             }
 
-            if (result is null)
-            {
-                return null;
-            }
+            if (result is null) return null;
 
             // FileResult.ContentType is inconsistent across platforms (empty on Windows,
             // extension on some, MIME on others). Trust the file extension first.
@@ -345,7 +352,7 @@ public sealed class AttachmentService : IChatAttachmentProvider
 
             if (!AllowedImageMediaTypes.Contains(mediaType))
             {
-                _logger.Warning("Unsupported image media type: {MediaType} ({FileName})",
+                _logger.LogWarning("Unsupported image media type: {MediaType} ({FileName})",
                     mediaType, result.FileName);
                 return null;
             }
@@ -355,17 +362,17 @@ public sealed class AttachmentService : IChatAttachmentProvider
         }
         catch (PermissionException ex)
         {
-            _logger.Warning(ex, "Permission denied when picking image");
+            _logger.LogWarning(ex, "Permission denied when picking image");
             return null;
         }
         catch (FeatureNotSupportedException ex)
         {
-            _logger.Warning(ex, "Media picker feature not supported");
+            _logger.LogWarning(ex, "Media picker feature not supported");
             return null;
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to pick image attachment");
+            _logger.LogError(ex, "Failed to pick image attachment");
             return null;
         }
     }
@@ -385,13 +392,13 @@ public sealed class AttachmentService : IChatAttachmentProvider
 
         if (buffer.Length == 0)
         {
-            _logger.Warning("Selected attachment is empty");
+            _logger.LogWarning("Selected attachment is empty");
             return null;
         }
 
         if (buffer.Length > maxBytes)
         {
-            _logger.Warning("Attachment exceeds size limit: {Size} bytes (max {Max})", buffer.Length, maxBytes);
+            _logger.LogWarning("Attachment exceeds size limit: {Size} bytes (max {Max})", buffer.Length, maxBytes);
             return null;
         }
 
@@ -410,7 +417,7 @@ public sealed class AttachmentService : IChatAttachmentProvider
 
         var data = buffer.ToArray();
 
-        _logger.Information("Persisted chat attachment {Path} ({Size} bytes, {MediaType})",
+        _logger.LogInformation("Persisted chat attachment {Path} ({Size} bytes, {MediaType})",
             storedPath, data.Length, mediaType);
 
         return new ChatAttachment(storedPath, mediaType, originalFileName ?? storedFileName, data);
@@ -427,13 +434,13 @@ public sealed class AttachmentService : IChatAttachmentProvider
 
         if (buffer.Length == 0)
         {
-            _logger.Warning("Selected document is empty");
+            _logger.LogWarning("Selected document is empty");
             return null;
         }
 
         if (buffer.Length > MaxTextDocumentBytes)
         {
-            _logger.Warning("Document exceeds size limit: {Size} bytes (max {Max})",
+            _logger.LogWarning("Document exceeds size limit: {Size} bytes (max {Max})",
                 buffer.Length, MaxTextDocumentBytes);
             return null;
         }
@@ -447,21 +454,21 @@ public sealed class AttachmentService : IChatAttachmentProvider
         }
         catch (Exception ex)
         {
-            _logger.Error(ex, "Failed to extract text from document {FileName}", originalFileName);
+            _logger.LogError(ex, "Failed to extract text from document {FileName}", originalFileName);
             return null;
         }
 
         if (string.IsNullOrWhiteSpace(extractedText))
         {
-            _logger.Warning("No readable text extracted from document {FileName}", originalFileName);
+            _logger.LogWarning("No readable text extracted from document {FileName}", originalFileName);
             return null;
         }
 
         if (extractedText.Length > MaxTextCharacters)
         {
-            _logger.Information("Truncating document text from {Length} to {Max} characters",
+            _logger.LogInformation("Truncating document text from {Length} to {Max} characters",
                 extractedText.Length, MaxTextCharacters);
-            extractedText = extractedText[..MaxTextCharacters] + "\n\n[... treść skrócona ...]";
+            extractedText = extractedText[..MaxTextCharacters] + "\n\n" + _strings.TextTruncatedMarker;
         }
 
         var folder = Path.Combine(FileSystem.AppDataDirectory, AttachmentsFolderName);
@@ -478,18 +485,16 @@ public sealed class AttachmentService : IChatAttachmentProvider
 
         await File.WriteAllBytesAsync(storedPath, data, cancellationToken).ConfigureAwait(false);
 
-        _logger.Information("Persisted text document {Path} ({Size} bytes, {MediaType}, {Chars} chars extracted)",
+        _logger.LogInformation("Persisted text document {Path} ({Size} bytes, {MediaType}, {Chars} chars extracted)",
             storedPath, data.Length, mediaType, extractedText.Length);
 
         return new ChatAttachment(storedPath, mediaType, originalFileName ?? storedFileName, data, extractedText);
     }
 
-    private static string ExtractText(byte[] data, string mediaType)
+    internal static string ExtractText(byte[] data, string mediaType)
     {
         // DOCX = zipped OpenXML; word/document.xml holds the body text.
-        if (string.Equals(mediaType,
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(mediaType, DocxMediaType, StringComparison.OrdinalIgnoreCase))
         {
             return ExtractDocxText(data);
         }
@@ -546,7 +551,7 @@ public sealed class AttachmentService : IChatAttachmentProvider
         return builder.ToString();
     }
 
-    private static string InferImageMediaTypeFromName(string? fileName)
+    internal static string InferImageMediaTypeFromName(string? fileName)
     {
         if (string.IsNullOrWhiteSpace(fileName))
         {
@@ -565,7 +570,7 @@ public sealed class AttachmentService : IChatAttachmentProvider
         };
     }
 
-    private static string GetExtensionForMediaType(string mediaType, string? originalFileName)
+    internal static string GetExtensionForMediaType(string mediaType, string? originalFileName)
     {
         if (!string.IsNullOrWhiteSpace(originalFileName))
         {

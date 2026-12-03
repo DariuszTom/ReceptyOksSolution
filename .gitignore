@@ -405,3 +405,4 @@ github-secrets.txt
 /ReceptyOks.Api/.azure/budget.example.bicepparam
 /ReceptyOks.Api/.azure/main.bicep
 /ReceptyOks.Api/.azure/main.example.bicepparam
+/.github/agents/Planer.agent.md
