@@ -733,5 +733,6 @@ public partial class ChatBotViewModel : ObservableObject, IDisposable
 
         _agent?.Dispose();
         _agent = null;
+        GC.SuppressFinalize(this);
     }
 }

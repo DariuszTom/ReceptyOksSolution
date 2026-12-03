@@ -70,13 +70,13 @@ public class AiAgentChatAdapterTests
         var history = _adapter.GetHistory(json);
 
         Assert.That(history, Has.Count.EqualTo(2));
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(history[0].Content, Is.EqualTo("Hello"));
             Assert.That(history[0].IsUser, Is.True);
             Assert.That(history[1].Content, Is.EqualTo("Hi there"));
             Assert.That(history[1].IsUser, Is.False);
-        });
+        }
     }
 
     [Test]

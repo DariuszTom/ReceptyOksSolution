@@ -10,13 +10,13 @@ public class ChatMessageViewModelTests
     {
         var vm = new ChatMessageViewModel("hi", isUser: true);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(vm.Content, Is.EqualTo("hi"));
             Assert.That(vm.IsUser, Is.True);
             Assert.That(vm.IsAssistant, Is.False);
             Assert.That(vm.HasAttachment, Is.False);
-        });
+        }
     }
 
     [Test]
@@ -24,12 +24,12 @@ public class ChatMessageViewModelTests
     {
         var vm = new ChatMessageViewModel("", true) { AttachmentPath = "x.png", AttachmentMediaType = "image/png" };
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(vm.HasImageAttachment, Is.True);
             Assert.That(vm.HasPdfAttachment, Is.False);
             Assert.That(vm.HasDocumentAttachment, Is.False);
-        });
+        };
     }
 
     [Test]
@@ -81,7 +81,7 @@ public class ChatViewOptionsTests
     {
         var options = new ChatViewOptions();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(options.Route, Is.EqualTo("chat"));
             Assert.That(options.SendTimeout, Is.EqualTo(TimeSpan.FromMinutes(3)));
@@ -92,7 +92,7 @@ public class ChatViewOptionsTests
             Assert.That(options.IconFontFamily, Is.EqualTo("MaterialSymbolsOutlined"));
             Assert.That(options.MaxTitleLength, Is.EqualTo(50));
             Assert.That(options.Strings, Is.Not.Null);
-        });
+        };
     }
 
     [Test]
@@ -100,11 +100,11 @@ public class ChatViewOptionsTests
     {
         var options = new ChatViewOptions();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(options.Strings.HeaderTitle, Is.EqualTo("Assistant"));
             Assert.That(options.Strings.Cancel, Is.EqualTo("Cancel"));
-        });
+        }
     }
 
     [Test]
@@ -112,11 +112,11 @@ public class ChatViewOptionsTests
     {
         var strings = ChatStrings.Polish();
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(strings.HeaderTitle, Is.EqualTo("Asystent"));
             Assert.That(strings.Cancel, Is.EqualTo("Anuluj"));
-        });
+        }
     }
 
     [Test]

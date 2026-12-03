@@ -61,6 +61,45 @@ public sealed class AttachmentService : IChatAttachmentProvider
         [".docx"] = DocxMediaType,
     };
 
+    private static readonly FilePickerFileType PdfFileType = new(new Dictionary<DevicePlatform, IEnumerable<string>>
+    {
+        { DevicePlatform.Android, [MediaTypeNames.Application.Pdf] },
+        { DevicePlatform.iOS, ["com.adobe.pdf"] },
+        { DevicePlatform.WinUI, [".pdf"] },
+        { DevicePlatform.MacCatalyst, ["pdf"] },
+    });
+
+    private static readonly FilePickerFileType TextDocumentFileType = new(new Dictionary<DevicePlatform, IEnumerable<string>>
+    {
+        {
+            DevicePlatform.Android,
+            [
+                MediaTypeNames.Text.Plain, MediaTypeNames.Text.Markdown, MediaTypeNames.Text.Csv, MediaTypeNames.Text.Html,
+                MediaTypeNames.Application.Json, MediaTypeNames.Application.Xml,
+                DocxMediaType,
+            ]
+        },
+        {
+            DevicePlatform.iOS,
+            [
+                "public.plain-text", "public.text", "public.comma-separated-values-text",
+                "public.html", "public.json", "public.xml",
+                "org.openxmlformats.wordprocessingml.document",
+            ]
+        },
+        {
+            DevicePlatform.WinUI,
+            [
+                ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".xml",
+                ".html", ".htm", ".log", ".ini", ".yaml", ".yml", ".docx",
+            ]
+        },
+        {
+            DevicePlatform.MacCatalyst,
+            ["txt", "md", "csv", "json", "xml", "html", "docx"]
+        },
+    });
+
     private readonly ILogger<AttachmentService> _logger;
     private readonly ChatViewOptions _options;
 
@@ -95,13 +134,7 @@ public sealed class AttachmentService : IChatAttachmentProvider
             var options = new PickOptions
             {
                 PickerTitle = _strings.PickPdfTitle,
-                FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
-                {
-                    { DevicePlatform.Android, new[] { MediaTypeNames.Application.Pdf } },
-                    { DevicePlatform.iOS,     new[] { "com.adobe.pdf" } },
-                    { DevicePlatform.WinUI,   new[] { ".pdf" } },
-                    { DevicePlatform.MacCatalyst, new[] { "pdf" } },
-                }),
+                FileTypes = PdfFileType,
             };
 
             var result = await FilePicker.Default.PickAsync(options).ConfigureAwait(false);
@@ -147,34 +180,7 @@ public sealed class AttachmentService : IChatAttachmentProvider
             var options = new PickOptions
             {
                 PickerTitle = _strings.PickDocumentTitle,
-                FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
-                {
-                    { DevicePlatform.Android, new[]
-                        {
-                            MediaTypeNames.Text.Plain, MediaTypeNames.Text.Markdown, MediaTypeNames.Text.Csv, MediaTypeNames.Text.Html,
-                            MediaTypeNames.Application.Json, MediaTypeNames.Application.Xml,
-                            DocxMediaType,
-                        }
-                    },
-                    { DevicePlatform.iOS, new[]
-                        {
-                            "public.plain-text", "public.text", "public.comma-separated-values-text",
-                            "public.html", "public.json", "public.xml",
-                            "org.openxmlformats.wordprocessingml.document",
-                        }
-                    },
-                    { DevicePlatform.WinUI, new[]
-                        {
-                            ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".xml",
-                            ".html", ".htm", ".log", ".ini", ".yaml", ".yml", ".docx",
-                        }
-                    },
-                    { DevicePlatform.MacCatalyst, new[]
-                        {
-                            "txt", "md", "csv", "json", "xml", "html", "docx",
-                        }
-                    },
-                }),
+                FileTypes = TextDocumentFileType,
             };
 
             var result = await FilePicker.Default.PickAsync(options).ConfigureAwait(false);

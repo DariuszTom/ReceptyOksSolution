@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:ReceptyOks.Chat.Maui.ViewModels"
@@ -367,7 +367,7 @@
                             WidthRequest="36"
                             HeightRequest="36"
                             Padding="0"
-                            AutomationProperties.Name="{Binding Strings.RemoveAttachment}">
+                            SemanticProperties.Description="{Binding Strings.RemoveAttachment}">
                         <Button.ImageSource>
                             <FontImageSource Glyph="{x:Static icons:MaterialOutlined.Close}"
                                              FontFamily="{StaticResource ChatIconFont}"
@@ -397,7 +397,7 @@
                             WidthRequest="40"
                             HeightRequest="40"
                             VerticalOptions="End"
-                            AutomationProperties.Name="{Binding Strings.AddAttachment}">
+                            SemanticProperties.Description="{Binding Strings.AddAttachment}">
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Command="{Binding ShowAttachmentOptionsCommand}"/>
                         </Border.GestureRecognizers>

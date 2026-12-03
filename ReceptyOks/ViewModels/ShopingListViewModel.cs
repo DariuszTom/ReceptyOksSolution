@@ -44,6 +44,14 @@ public partial class ShopingListViewModel : ObservableObject
     private Units selectedUnit = Units.Brak;
 
     /// <summary>
+    /// Inline validation message shown under the new-item form; <c>null</c> when there is no error.
+    /// </summary>
+    [ObservableProperty]
+    private string? errorMessage;
+
+    partial void OnNewItemNameChanged(string value) => ErrorMessage = null;
+
+    /// <summary>
     /// Available units for the picker.
     /// </summary>
     public IReadOnlyList<Units> AvailableUnits { get; } = Enum.GetValues(typeof(Units)).Cast<Units>().ToList();
@@ -187,9 +195,11 @@ public partial class ShopingListViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(NewItemName))
         {
-            await SnackBarHelper.ShowErrorSnackbarAsync("Nazwa produktu jest wymagana");
+            ErrorMessage = "Nazwa produktu jest wymagana";
             return;
         }
+
+        ErrorMessage = null;
 
         try
         {
@@ -438,6 +448,7 @@ public partial class ShopingListViewModel : ObservableObject
         NewItemName = string.Empty;
         NewItemQuantity = string.Empty;
         SelectedUnit = Units.Brak;
+        ErrorMessage = null;
     }
 
     /// <summary>

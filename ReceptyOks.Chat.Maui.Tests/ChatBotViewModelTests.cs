@@ -34,11 +34,11 @@ public class ChatBotViewModelTests
         tcs.SetResult(Mock.Of<IChatAgent>());
         await Task.WhenAll(first, second);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(vm.IsInitializing, Is.False);
             Assert.That(vm.SendMessageCommand.CanExecute(null), Is.False, "no input yet");
-        });
+        };
         factory.Verify(f => f.CreateAgentAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -67,13 +67,13 @@ public class ChatBotViewModelTests
 
         vm.IsBusy = true;
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(vm.ClearConversationCommand.CanExecute(null), Is.False);
             Assert.That(vm.SaveConversationCommand.CanExecute(null), Is.False);
             Assert.That(vm.NewConversationCommand.CanExecute(null), Is.False);
             Assert.That(vm.CancelCommand.CanExecute(null), Is.True);
-        });
+        }
     }
 
     [Test]
@@ -101,13 +101,13 @@ public class ChatBotViewModelTests
         var options = new ChatViewOptions();
         var vm = Create(options);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(vm.Messages, Is.Empty);
             Assert.That(vm.Conversations, Is.Empty);
             Assert.That(vm.Strings, Is.SameAs(options.Strings));
             Assert.That(vm.Options, Is.SameAs(options));
-        });
+        }
     }
 
     [Test]
@@ -115,12 +115,12 @@ public class ChatBotViewModelTests
     {
         var message = Create().BuildChatMessage("hello", null);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(message.Role, Is.EqualTo(ChatRole.User));
             Assert.That(message.Text, Is.EqualTo("hello"));
             Assert.That(message.Contents, Has.Count.EqualTo(1));
-        });
+        };
     }
 
     [Test]
@@ -131,12 +131,12 @@ public class ChatBotViewModelTests
 
         var message = vm.BuildChatMessage("  ", attachment);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(message.Contents, Has.Count.EqualTo(2));
             Assert.That(message.Text, Is.EqualTo(vm.Strings.AnalyzeImagePrompt));
             Assert.That(message.Contents.OfType<DataContent>().Single().MediaType, Is.EqualTo("image/png"));
-        });
+        }
     }
 
     [Test]
@@ -158,14 +158,14 @@ public class ChatBotViewModelTests
 
         var message = vm.BuildChatMessage("summarize", attachment);
 
-        Assert.Multiple(() =>
+        using (Assert.EnterMultipleScope())
         {
             Assert.That(message.Contents, Has.Count.EqualTo(1));
             Assert.That(message.Text, Does.StartWith("summarize"));
             Assert.That(message.Text, Does.Contain("notes.txt"));
             Assert.That(message.Text, Does.Contain("file body"));
             Assert.That(message.Text, Does.EndWith(vm.Strings.DocumentContentFooter));
-        });
+        }
     }
 
     [Test]

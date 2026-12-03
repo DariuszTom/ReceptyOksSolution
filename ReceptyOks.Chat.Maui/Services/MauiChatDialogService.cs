@@ -29,7 +29,8 @@ public sealed class MauiChatDialogService : IChatDialogService
             return shellPage;
         }
 
-        var root = Application.Current?.Windows?.FirstOrDefault()?.Page;
+        var windows = Application.Current?.Windows;
+        var root = windows is { Count: > 0 } ? windows[0].Page : null;
         return root switch
         {
             NavigationPage nav => nav.CurrentPage,

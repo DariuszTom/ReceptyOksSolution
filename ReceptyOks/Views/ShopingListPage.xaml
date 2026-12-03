@@ -76,14 +76,14 @@
         </Grid>
 
         <!-- Add new item section -->
-        <controls:Ingriedent Grid.Row="1"
-   ItemName="{Binding NewItemName}"
-         ItemQuantity="{Binding NewItemQuantity}"
-          SelectedUnit="{Binding SelectedUnit}"
-    AvailableUnits="{Binding AvailableUnits}"
-       IngredientSuggestions="{Binding IngredientSuggestions}"
-           AddCommand="{Binding AddItemCommand}"
-    ErrorMessage="{Binding ErrorMessage}"/>
+            <controls:Ingriedent Grid.Row="1"
+                ItemName="{Binding NewItemName}"
+                ItemQuantity="{Binding NewItemQuantity}"
+                SelectedUnit="{Binding SelectedUnit}"
+                AvailableUnits="{Binding AvailableUnits}"
+                IngredientSuggestions="{Binding IngredientSuggestions}"
+                AddCommand="{Binding AddItemCommand}"
+                ErrorMessage="{Binding ErrorMessage}"/>
 
         <!-- Shopping list -->
         <RefreshView Grid.Row="2"
