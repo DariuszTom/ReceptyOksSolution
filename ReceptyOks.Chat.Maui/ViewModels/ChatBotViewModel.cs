@@ -20,7 +20,6 @@ public partial class ChatBotViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _sendCts;
     private bool _userCancelled;
     private string? _currentConversationId;
-    private readonly Lock _lifetimeLock = new();
     private bool _disposed;
 
     [ObservableProperty]
@@ -137,20 +136,14 @@ public partial class ChatBotViewModel : ObservableObject, IDisposable
     /// </summary>
     public Task InitializeAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
         if (_agent is not null)
         {
             return Task.CompletedTask;
         }
 
-        // Only share a still-running initialization; a completed (failed) one must be retryable.
-        if (_initializationTask is { IsCompleted: false } pending)
-        {
-            return pending;
-        }
-
-        return _initializationTask = InitializeCoreAsync(cancellationToken);
+        return _initializationTask is { IsCompleted: false } running
+            ? running
+            : _initializationTask = InitializeCoreAsync(cancellationToken);
     }
 
     private async Task InitializeCoreAsync(CancellationToken cancellationToken)
@@ -161,18 +154,7 @@ public partial class ChatBotViewModel : ObservableObject, IDisposable
 
         try
         {
-            var agent = await _agentFactory.CreateAgentAsync(cancellationToken);
-
-            lock (_lifetimeLock)
-            {
-                if (_disposed)
-                {
-                    agent.Dispose();
-                    return;
-                }
-
-                _agent = agent;
-            }
+            _agent = await _agentFactory.CreateAgentAsync(cancellationToken);
         }
         catch (Exception ex)
         {
@@ -186,6 +168,7 @@ public partial class ChatBotViewModel : ObservableObject, IDisposable
         finally
         {
             IsInitializing = false;
+            _initializationTask = null;
         }
     }
 
@@ -740,24 +723,18 @@ public partial class ChatBotViewModel : ObservableObject, IDisposable
     /// <summary>Cancels any in-flight request and releases the underlying agent.</summary>
     public void Dispose()
     {
-        IChatAgent? agent;
-        lock (_lifetimeLock)
+        if (_disposed)
         {
-            if (_disposed)
-            {
-                return;
-            }
-            _disposed = true;
-
-            agent = _agent;
-            _agent = null;
+            return;
         }
+        _disposed = true;
 
         _sendCts?.Cancel();
         _sendCts?.Dispose();
         _sendCts = null;
 
-        agent?.Dispose();
+        _agent?.Dispose();
+        _agent = null;
         GC.SuppressFinalize(this);
     }
 }
