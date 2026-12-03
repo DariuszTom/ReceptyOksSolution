@@ -68,7 +68,7 @@ or `await Shell.Current.GoToAsync("chat");`, or resolve `ChatPage` from DI.
 | Texts | `options.Strings.*` — English by default; `ChatStrings.Polish()` / `ChatStrings.English()` presets, override any property afterwards |
 | Features | `EnableAttachments`, `EnableCamera`, `ShowConversationHistory` |
 | Timeout | `SendTimeout` (default 3 min) |
-| Colors / styles | Define any `Chat*` key (`ChatPrimary`, `ChatGray100`…`ChatGray900`, `ChatGray400Brush`, `ChatDarkBackgroundBrush`, `ChatActionButton`, `ChatActionButtonDanger`) in `Application.Resources`; package defaults are used only when the host does not define the key. |
+| Colors / styles | Define any `Chat*` key (`ChatPrimary`, `ChatGray100`…`ChatGray900`, `ChatGray400Brush`, `ChatDarkBackgroundBrush`, `ChatActionButton`, `ChatActionButtonDanger`) in `Application.Resources`; package defaults are used only when the host does not define the key. Overriding a single palette color (e.g. `ChatGray100`) also cascades into the derived brush/styles unless you override those explicitly. |
 | Attachments | Replace `IChatAttachmentProvider` before calling `UseChatView` (`TryAdd` semantics). |
 | Dialogs / links | Replace `IChatDialogService`. |
 

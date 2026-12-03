@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using ReceptyOks.Chat.Maui.Abstractions;
 using ReceptyOks.Chat.Maui.Controls;
 using ReceptyOks.Chat.Maui.Services;
-using ReceptyOks.Chat.Maui.ViewModels;
 using ReceptyOks.Chat.Maui.Views;
 
 namespace ReceptyOks.Chat.Maui;
@@ -44,7 +43,8 @@ public static class ChatViewExtensions
         services.TryAddSingleton(options);
         services.TryAddSingleton<IChatAttachmentProvider, AttachmentService>();
         services.TryAddSingleton<IChatDialogService, MauiChatDialogService>();
-        services.AddTransient<ChatBotViewModel>();
+        // ChatBotViewModel is IDisposable; it is intentionally not registered so the root container
+        // does not retain instances. ChatPage creates and disposes it via ActivatorUtilities.
         services.AddTransient<ChatPage>();
 
         return services;

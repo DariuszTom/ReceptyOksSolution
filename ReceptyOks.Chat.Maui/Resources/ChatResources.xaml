@@ -1,9 +1,13 @@
-<?xml version="1.0" encoding="utf-8" ?>
+﻿<?xml version="1.0" encoding="utf-8" ?>
 <ResourceDictionary xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
                     x:Class="ReceptyOks.Chat.Maui.Resources.ChatResources">
 
-    <!-- Default palette. Any key can be overridden by defining the same key in Application.Resources. -->
+    <!--
+        Default palette. Any key can be overridden by defining the same key in Application.Resources.
+        Derived resources (ChatGray400Brush, ChatActionButton, ChatActionButtonDanger) are built in
+        ChatTheme.cs from the effective palette so single-color overrides cascade into them.
+    -->
     <Color x:Key="ChatPrimary">#512BD4</Color>
     <Color x:Key="ChatWhite">White</Color>
     <Color x:Key="ChatGray50">#F5F5F5</Color>
@@ -17,58 +21,11 @@
     <Color x:Key="ChatGray800">#303030</Color>
     <Color x:Key="ChatGray900">#212121</Color>
 
-    <SolidColorBrush x:Key="ChatGray400Brush" Color="{StaticResource ChatGray400}"/>
-
     <LinearGradientBrush x:Key="ChatDarkBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#0a0a0a" Offset="0.0"/>
         <GradientStop Color="#1a1a1a" Offset="0.6"/>
         <GradientStop Color="#2a1f1a" Offset="0.95"/>
         <GradientStop Color="#3d2a5c" Offset="1.3"/>
     </LinearGradientBrush>
-
-    <!-- Chat action chip (icon + label, pill shape) -->
-    <Style x:Key="ChatActionButton" TargetType="Button">
-        <Setter Property="FontAttributes" Value="Bold"/>
-        <Setter Property="FontSize" Value="13"/>
-        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource ChatGray900}, Dark={StaticResource ChatGray100}}"/>
-        <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ChatGray100}, Dark={StaticResource ChatGray800}}"/>
-        <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource ChatGray200}, Dark={StaticResource ChatGray600}}"/>
-        <Setter Property="BorderWidth" Value="1"/>
-        <Setter Property="CornerRadius" Value="18"/>
-        <Setter Property="HeightRequest" Value="36"/>
-        <Setter Property="MinimumHeightRequest" Value="36"/>
-        <Setter Property="Padding" Value="12,0,14,0"/>
-        <Setter Property="ContentLayout" Value="Left,6"/>
-        <Setter Property="VisualStateManager.VisualStateGroups">
-            <VisualStateGroupList>
-                <VisualStateGroup x:Name="CommonStates">
-                    <VisualState x:Name="Normal"/>
-                    <VisualState x:Name="PointerOver">
-                        <VisualState.Setters>
-                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ChatGray200}, Dark={StaticResource ChatGray600}}"/>
-                        </VisualState.Setters>
-                    </VisualState>
-                    <VisualState x:Name="Pressed">
-                        <VisualState.Setters>
-                            <Setter Property="Scale" Value="0.96"/>
-                            <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ChatGray300}, Dark={StaticResource ChatGray500}}"/>
-                        </VisualState.Setters>
-                    </VisualState>
-                    <VisualState x:Name="Disabled">
-                        <VisualState.Setters>
-                            <Setter Property="Opacity" Value="0.5"/>
-                        </VisualState.Setters>
-                    </VisualState>
-                </VisualStateGroup>
-            </VisualStateGroupList>
-        </Setter>
-    </Style>
-
-    <!-- Destructive variant (red tint) -->
-    <Style x:Key="ChatActionButtonDanger" TargetType="Button" BasedOn="{StaticResource ChatActionButton}">
-        <Setter Property="TextColor" Value="{AppThemeBinding Light=#7F0000, Dark=#FFF5F5}"/>
-        <Setter Property="BackgroundColor" Value="#1AEF5350"/>
-        <Setter Property="BorderColor" Value="#66EF5350"/>
-    </Style>
 
 </ResourceDictionary>

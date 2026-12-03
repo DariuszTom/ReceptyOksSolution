@@ -23,7 +23,7 @@ public class ChatViewExtensionsTests
             Assert.That(services, Has.Some.Matches<ServiceDescriptor>(d => d.ServiceType == typeof(ChatViewOptions) && ReferenceEquals(d.ImplementationInstance, options)));
             Assert.That(services, Has.Some.Matches<ServiceDescriptor>(d => d.ServiceType == typeof(IChatAttachmentProvider) && d.ImplementationType == typeof(AttachmentService)));
             Assert.That(services, Has.Some.Matches<ServiceDescriptor>(d => d.ServiceType == typeof(IChatDialogService) && d.ImplementationType == typeof(MauiChatDialogService)));
-            Assert.That(services, Has.Some.Matches<ServiceDescriptor>(d => d.ServiceType == typeof(ChatBotViewModel) && d.Lifetime == ServiceLifetime.Transient));
+            Assert.That(services, Has.None.Matches<ServiceDescriptor>(d => d.ServiceType == typeof(ChatBotViewModel)), "disposable view model must not be retained by the root container");
             Assert.That(services, Has.Some.Matches<ServiceDescriptor>(d => d.ServiceType == typeof(ChatPage) && d.Lifetime == ServiceLifetime.Transient));
         }
     }
