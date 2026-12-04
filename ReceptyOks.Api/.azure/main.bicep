@@ -340,6 +340,7 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
               }
               initialDelaySeconds: 30
               periodSeconds: 30
+              timeoutSeconds: 5
               failureThreshold: 3
             }
             {
@@ -351,6 +352,7 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
               }
               initialDelaySeconds: 10
               periodSeconds: 10
+              timeoutSeconds: 10
               failureThreshold: 3
             }
           ]
