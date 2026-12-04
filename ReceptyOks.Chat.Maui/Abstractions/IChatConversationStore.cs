@@ -1,4 +1,4 @@
-namespace ReceptyOks.Shared.AI.Chat;
+namespace ReceptyOks.Chat.Maui.Abstractions;
 
 /// <summary>
 /// A persisted chat conversation (serialized agent thread plus display metadata).

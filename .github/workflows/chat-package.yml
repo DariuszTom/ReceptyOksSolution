@@ -1,0 +1,42 @@
+# Builds, tests and packs the ReceptyOks.Chat.Maui NuGet package.
+# Publishing to NuGet.org happens only for tags matching chat-v* and requires the NUGET_API_KEY secret.
+
+name: Chat package
+
+on:
+  push:
+    tags: [ "chat-v*" ]
+  pull_request:
+    branches: [ "master" ]
+    paths:
+      - "ReceptyOks.Chat.Maui/**"
+      - "ReceptyOks.Chat.Maui.Tests/**"
+      - ".github/workflows/chat-package.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 11.0.x
+    - name: Install MAUI workload
+      run: dotnet workload install maui
+    - name: Test
+      run: dotnet test ReceptyOks.Chat.Maui.Tests/ReceptyOks.Chat.Maui.Tests.csproj --verbosity normal
+    - name: Pack
+      run: dotnet pack ReceptyOks.Chat.Maui/ReceptyOks.Chat.Maui.csproj -c Release -o artifacts
+    - name: Upload package
+      uses: actions/upload-artifact@v4
+      with:
+        name: ReceptyOks.Chat.Maui
+        path: artifacts/*.nupkg
+    - name: Push to NuGet.org
+      if: startsWith(github.ref, 'refs/tags/chat-v')
+      run: dotnet nuget push "artifacts/*.nupkg" --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate

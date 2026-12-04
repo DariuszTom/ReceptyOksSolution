@@ -1,5 +1,6 @@
 using CommunityToolkit.Maui;
 using Microsoft.Extensions.Configuration;
+using ReceptyOks.Chat.Maui;
 using ReceptyOks.Configuration;
 using ReceptyOks.Handlers;
 using SkiaSharp.Views.Maui.Controls.Hosting;
@@ -39,9 +40,14 @@ public static class MauiProgram
                 fonts.AddFont("MaterialSymbolsSharpFilled.ttf", "MaterialSymbolsSharpFilled");
                 fonts.AddMaterialSymbolsFonts();
             })
-            .ConfigureMauiHandlers(handlers => handlers.AddHandler<Button, SafeStatefulButtonHandler>());
-
-        ReceptyOks.Controls.BorderlessEditor.ConfigureHandler();
+            .ConfigureMauiHandlers(handlers => handlers.AddHandler<Button, SafeStatefulButtonHandler>())
+            .UseChatView(options =>
+            {
+                options.Route = null; // hosted via ShellContent in AppShell.xaml
+                options.AvatarImage = "chatbot.png";
+                options.Strings = ChatStrings.Polish();
+                options.Strings.EmptySubtitle = "Zapytaj mnie o przepisy, składniki lub poproś o sugestie";
+            });
 
         // Add Blazor WebView services
         builder.AddBlazorServices();

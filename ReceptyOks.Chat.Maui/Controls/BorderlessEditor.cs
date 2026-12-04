@@ -1,17 +1,25 @@
 using Microsoft.Maui.Handlers;
 
-namespace ReceptyOks.Controls;
+namespace ReceptyOks.Chat.Maui.Controls;
 
 /// <summary>
 /// Editor without native chrome (no border, underline or focus highlight) so it blends into its container.
 /// </summary>
 public class BorderlessEditor : Editor
 {
+    private static bool _configured;
+
     /// <summary>
-    /// Registers the handler mapping that strips native chrome. Call once at startup.
+    /// Registers the handler mapping that strips native chrome. Idempotent; called by <c>UseChatView</c>.
     /// </summary>
     public static void ConfigureHandler()
     {
+        if (_configured)
+        {
+            return;
+        }
+        _configured = true;
+
         EditorHandler.Mapper.AppendToMapping(nameof(BorderlessEditor), (handler, view) =>
         {
             if (view is not BorderlessEditor)

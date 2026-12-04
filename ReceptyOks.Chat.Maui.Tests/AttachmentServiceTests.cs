@@ -1,21 +1,14 @@
-﻿using Moq;
-using NUnit.Framework;
-using ReceptyOks.Services;
-using ReceptyOks.Shared.AI.Chat;
-using ILogger = Serilog.ILogger;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using ReceptyOks.Chat.Maui.Abstractions;
+using ReceptyOks.Chat.Maui.Services;
 
-namespace ReceptyOks_UnitTests.Services;
+namespace ReceptyOks.Chat.Maui.Tests;
 
 [TestFixture]
 public class AttachmentServiceTests
 {
-    private Mock<ILogger> _loggerMock = null!;
-
-    [SetUp]
-    public void SetUp()
-    {
-        _loggerMock = new Mock<ILogger>();
-    }
+    private static readonly ILogger<AttachmentService> Logger = NullLogger<AttachmentService>.Instance;
 
     [Test]
     public void Constructor_NullLogger_ThrowsArgumentNullException()
@@ -31,7 +24,7 @@ public class AttachmentServiceTests
     public void Constructor_ValidLogger_DoesNotThrow()
     {
         // Act
-        AttachmentService Act() => new(_loggerMock.Object);
+        AttachmentService Act() => new(Logger);
 
         // Assert
         Assert.DoesNotThrow(() => Act());
@@ -41,7 +34,7 @@ public class AttachmentServiceTests
     public async Task PickImageAsync_OutsideMauiHost_ReturnsNull()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
 
         // Act
         // Without a running MAUI host, MediaPicker.Default throws (NotImplementedException/
@@ -57,7 +50,7 @@ public class AttachmentServiceTests
     public async Task PickImageAsync_WithCancellationToken_ReturnsNull()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
         using var cts = new CancellationTokenSource();
 
         // Act
@@ -71,7 +64,7 @@ public class AttachmentServiceTests
     public async Task CapturePhotoAsync_OutsideMauiHost_ReturnsNull()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
 
         // Act
         // useCamera=true path: MediaPicker.Default.IsCaptureSupported or CapturePhotoAsync
@@ -86,7 +79,7 @@ public class AttachmentServiceTests
     public async Task CapturePhotoAsync_WithCancellationToken_ReturnsNull()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
         using var cts = new CancellationTokenSource();
 
         // Act
@@ -100,7 +93,7 @@ public class AttachmentServiceTests
     public async Task PickPdfAsync_OutsideMauiHost_ReturnsNull()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
 
         // Act
         // FilePicker.Default.PickAsync throws outside a running MAUI host; this is caught by
@@ -117,7 +110,7 @@ public class AttachmentServiceTests
     public async Task PickPdfAsync_WithCancellationToken_ReturnsNull()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
         using var cts = new CancellationTokenSource();
 
         // Act
@@ -131,7 +124,7 @@ public class AttachmentServiceTests
     public async Task PickDocumentAsync_OutsideMauiHost_ReturnsNull()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
 
         // Act
         // Same rationale as PickPdfAsync: FilePicker.Default.PickAsync throws outside a MAUI
@@ -148,7 +141,7 @@ public class AttachmentServiceTests
     public async Task PickDocumentAsync_WithCancellationToken_ReturnsNull()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
         using var cts = new CancellationTokenSource();
 
         // Act
@@ -162,7 +155,7 @@ public class AttachmentServiceTests
     public async Task MaterializeAsync_NullData_ThrowsArgumentNullException()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
 
         // Act
         async Task Act() => await service.MaterializeAsync(null!, "image/png");
@@ -175,7 +168,7 @@ public class AttachmentServiceTests
     public async Task MaterializeAsync_EmptyData_ReturnsNull()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
 
         // Act
         var result = await service.MaterializeAsync(Array.Empty<byte>(), "image/png");
@@ -188,7 +181,7 @@ public class AttachmentServiceTests
     public async Task MaterializeAsync_NullMediaType_ReturnsNull()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
 
         // Act
         var result = await service.MaterializeAsync(new byte[] { 1, 2, 3 }, null!);
@@ -201,7 +194,7 @@ public class AttachmentServiceTests
     public async Task MaterializeAsync_WhitespaceMediaType_ReturnsNull()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
 
         // Act
         var result = await service.MaterializeAsync(new byte[] { 1, 2, 3 }, "   ");
@@ -214,7 +207,7 @@ public class AttachmentServiceTests
     public void DeleteAttachment_NullPath_DoesNotThrow()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
 
         // Act & Assert
         Assert.DoesNotThrow(() => service.DeleteAttachment(null));
@@ -224,7 +217,7 @@ public class AttachmentServiceTests
     public void DeleteAttachment_EmptyPath_DoesNotThrow()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
 
         // Act & Assert
         Assert.DoesNotThrow(() => service.DeleteAttachment(string.Empty));
@@ -234,7 +227,7 @@ public class AttachmentServiceTests
     public void DeleteAttachment_WhitespacePath_DoesNotThrow()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
 
         // Act & Assert
         Assert.DoesNotThrow(() => service.DeleteAttachment("   "));
@@ -244,7 +237,7 @@ public class AttachmentServiceTests
     public void DeleteAttachment_NonExistentFile_DoesNotThrow()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.txt");
 
         // Act & Assert
@@ -255,7 +248,7 @@ public class AttachmentServiceTests
     public void DeleteAttachment_ExistingFile_DeletesFile()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
         var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.txt");
         File.WriteAllText(path, "content");
 
@@ -270,7 +263,7 @@ public class AttachmentServiceTests
     public void DeleteAttachment_PathThrowsOnFileExists_LogsWarningAndDoesNotThrow()
     {
         // Arrange
-        var service = new AttachmentService(_loggerMock.Object);
+        var service = new AttachmentService(Logger);
         // Invalid path characters cause File.Exists/File.Delete to throw internally,
         // which is caught by the generic catch(Exception) block.
         var invalidPath = "invalid\0path.txt";

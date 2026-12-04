@@ -6,8 +6,8 @@ using CommunityToolkit.Maui.Media;
 using Plugin.Maui.OCR;
 using ReceptyOks.BlazorComponents.Services;
 using ReceptyOks.Data;
+using ReceptyOks.Chat.Maui.Abstractions;
 using ReceptyOks.Services;
-using ReceptyOks.Shared.AI.Chat;
 using ReceptyOks.Shared.Configuration;
 using ReceptyOks.Shared.OCR;
 
@@ -67,9 +67,7 @@ internal static class ApplicationServiceExtensions
         services.AddSingleton<AppNotification>();
         services.AddHostedService<ShoppingListNotification>();
 
-        // Chat attachments (image / PDF picker + persistence)
-        services.AddSingleton<AttachmentService>();
-        services.AddSingleton<IChatAttachmentProvider>(sp => sp.GetRequiredService<AttachmentService>());
+        // Chat conversation persistence (attachment picker + page come from ReceptyOks.Chat.Maui)
         services.AddSingleton<IChatConversationStore, LocalChatConversationStore>();
 
         return services;

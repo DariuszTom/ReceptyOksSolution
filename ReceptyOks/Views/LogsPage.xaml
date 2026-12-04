@@ -219,7 +219,7 @@
                 StrokeThickness="0"
                 StrokeShape="RoundRectangle 8"
                 BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}">
-            <Label Text="{Binding AppVersion}"
+            <Label Text="{x:Static vm:LogsViewModel.AppVersion}"
                    Style="{StaticResource CaptionLabel}"
                    HorizontalOptions="Center"/>
         </Border>
