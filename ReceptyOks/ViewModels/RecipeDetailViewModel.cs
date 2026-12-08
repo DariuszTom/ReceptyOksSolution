@@ -1,3 +1,5 @@
+using ReceptyOks.Helpers;
+
 namespace ReceptyOks.ViewModels;
 
 [QueryProperty(nameof(RecipeId), "id")]
@@ -23,7 +25,7 @@ public partial class RecipeDetailViewModel(LocalDatabase database) : ObservableO
     private CategoryLocal? category;
 
     [ObservableProperty]
-    private ObservableCollection<RecipeIngredientDisplay> ingredients = [];
+    private ObservableRangeCollection<RecipeIngredientDisplay> ingredients = [];
 
     [ObservableProperty]
     private ImageSource? recipeImage;
@@ -76,10 +78,11 @@ public partial class RecipeDetailViewModel(LocalDatabase database) : ObservableO
         // Załaduj składniki z nazwami
         var recipeIngredients = await _database.GetRecipeIngredientsAsync(id);
         var allIngredients = await _database.GetIngredientsAsync();
+        var ingredientsById = allIngredients.ToDictionary(i => i.Id);
 
         var displayIngredients = recipeIngredients.Select(ri =>
         {
-            var ingredient = allIngredients.FirstOrDefault(i => i.Id == ri.IngredientId);
+            ingredientsById.TryGetValue(ri.IngredientId, out var ingredient);
             return new RecipeIngredientDisplay
             {
                 Name = ingredient?.Name ?? "Nieznany",
@@ -89,7 +92,8 @@ public partial class RecipeDetailViewModel(LocalDatabase database) : ObservableO
             };
         }).ToList();
 
-        Ingredients = new ObservableCollection<RecipeIngredientDisplay>(displayIngredients);
+        // Update in place instead of swapping ItemsSource (see RecipesViewModel).
+        Ingredients.ReplaceRange(displayIngredients);
 
         // Załaduj obraz
         if (Recipe.Image is not null && Recipe.Image.Length > 0)

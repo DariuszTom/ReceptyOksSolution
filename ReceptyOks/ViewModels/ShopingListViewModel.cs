@@ -1,4 +1,5 @@
 ﻿using CommunityToolkit.Mvvm.Messaging;
+using ReceptyOks.Helpers;
 using ReceptyOks.Misc;
 using ReceptyOks.Models;
 using ReceptyOks.Services;
@@ -23,7 +24,7 @@ public partial class ShopingListViewModel : ObservableObject
     private readonly ILogger<ShopingListViewModel> _logger;
 
     [ObservableProperty]
-    private ObservableCollection<ShoppingListItem> items = [];
+    private ObservableRangeCollection<ShoppingListItem> items = [];
 
     [ObservableProperty]
     private bool isLoading;
@@ -110,10 +111,7 @@ public partial class ShopingListViewModel : ObservableObject
 
             if (result.IsSuccess && result.Data is not null)
             {
-                foreach (var item in result.Data)
-                {
-                    Items.Add(item);
-                }
+                Items.AddRange(result.Data);
                 UpdateBadgeCount();
             }
             else
@@ -152,7 +150,8 @@ public partial class ShopingListViewModel : ObservableObject
 
             if (result.IsSuccess)
             {
-                Items = new ObservableCollection<ShoppingListItem>(result.Data ?? []);
+                // Update in place instead of swapping ItemsSource (see RecipesViewModel).
+                Items.ReplaceRange(result.Data ?? []);
                 UpdateBadgeCount();
             }
             else
@@ -276,9 +275,8 @@ public partial class ShopingListViewModel : ObservableObject
                 var index = Items.IndexOf(item);
                 if (index >= 0)
                 {
-                    // Use RemoveAt/Insert to properly trigger UI update
-                    Items.RemoveAt(index);
-                    Items.Insert(index, result.Data);
+                    // Indexer set raises a single Replace notification (no Remove+Add flicker).
+                    Items[index] = result.Data;
                 }
                 UpdateBadgeCount();
             }
