@@ -1,4 +1,5 @@
-﻿using ReceptyOks.Interfaces;
+﻿using ReceptyOks.Helpers;
+using ReceptyOks.Interfaces;
 
 namespace ReceptyOks.ViewModels;
 
@@ -7,9 +8,11 @@ public partial class RecipesViewModel : ObservableObject
     private readonly ILocalDatabase _database;
     private readonly ISyncService _syncService;
     private readonly ILogger<RecipesViewModel> _logger;
+    // Incremented per load; a finished load only publishes if it is still the newest one.
+    private int _loadVersion;
 
     [ObservableProperty]
-    private ObservableCollection<RecipeLocal> recipes = [];
+    private ObservableRangeCollection<RecipeLocal> recipes = [];
 
     [ObservableProperty]
     private bool isRefreshing;
@@ -28,24 +31,30 @@ public partial class RecipesViewModel : ObservableObject
 
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task LoadRecipesAsync()
     {
+        var version = Interlocked.Increment(ref _loadVersion);
+        var query = SearchQuery;
+
         try
         {
             IsRefreshing = true;
 
-            var recipeList = string.IsNullOrWhiteSpace(SearchQuery)
+            var recipeList = string.IsNullOrWhiteSpace(query)
                 ? await _database.GetRecipesAsync()
-                : await _database.SearchRecipesAsync(SearchQuery);
+                : await _database.SearchRecipesAsync(query);
+
+            // A newer load has started meanwhile; drop this stale result.
+            if (version != Volatile.Read(ref _loadVersion))
+            {
+                return;
+            }
 
             // Update in place: replacing ItemsSource while the WinUI CollectionView
             // is realizing items can crash with ExecutionEngineException.
-            Recipes.Clear();
-            foreach (var recipe in recipeList)
-            {
-                Recipes.Add(recipe);
-            }
+            // ReplaceRange raises a single Reset instead of one notification per item.
+            Recipes.ReplaceRange(recipeList);
         }
         catch (Exception ex)
         {
@@ -54,7 +63,10 @@ public partial class RecipesViewModel : ObservableObject
         }
         finally
         {
-            IsRefreshing = false;
+            if (version == Volatile.Read(ref _loadVersion))
+            {
+                IsRefreshing = false;
+            }
         }
     }
 
@@ -103,13 +115,7 @@ public partial class RecipesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ClearSearch()
-    {
-        SearchQuery = string.Empty;
-    }
+    private void ClearSearch()=> SearchQuery = string.Empty;
 
-    partial void OnSearchQueryChanged(string value)
-    {
-        LoadRecipesCommand.Execute(null);
-    }
+    partial void OnSearchQueryChanged(string value) => LoadRecipesCommand.Execute(null);
 }
