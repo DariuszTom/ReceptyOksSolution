@@ -46,10 +46,7 @@ public partial class RecipesViewModel : ObservableObject
                 : await _database.SearchRecipesAsync(query);
 
             // A newer load has started meanwhile; drop this stale result.
-            if (version != Volatile.Read(ref _loadVersion))
-            {
-                return;
-            }
+            if (version != Volatile.Read(ref _loadVersion)) return;
 
             // Update in place: replacing ItemsSource while the WinUI CollectionView
             // is realizing items can crash with ExecutionEngineException.
