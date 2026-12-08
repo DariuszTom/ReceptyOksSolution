@@ -7,7 +7,7 @@ var sql = builder.AddSqlServer("sql", port: 14330)
     .WithLifetime(ContainerLifetime.Persistent)
     .WithDataVolume("receptyoks-sql-data");
 
-// Resource name must match DatabaseExtensions.DevelopmentConnectionStringName in the API.
+// Resource name must match GlobalConstants.APIDatabaseName in the API.
 var database = sql.AddDatabase(GlobalConstants.APIDatabaseName, "ReceptyOks");
 
 var api = builder.AddDotnetProject("receptyoks-api", "../ReceptyOks.Api/ReceptyOks.Api.csproj")

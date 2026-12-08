@@ -65,7 +65,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         // Only satisfies startup validation (both DbContexts are replaced below). UseSetting is
         // required because Program reads the connection string before ConfigureAppConfiguration runs.
         builder.UseSetting(
-            $"ConnectionStrings:{DatabaseExtensions.DevelopmentConnectionStringName}",
+            $"ConnectionStrings:{GlobalConstants.APIDatabaseName}",
             "Server=localhost;Database=ReceptyOksTests;Integrated Security=true;TrustServerCertificate=true");
 
         builder.ConfigureServices(services =>

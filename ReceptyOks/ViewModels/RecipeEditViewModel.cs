@@ -1,5 +1,6 @@
 using CommunityToolkit.Maui.Media;
 using ReceptyOks.Configuration;
+using ReceptyOks.Helpers;
 using ReceptyOks.Services;
 using ReceptyOks.Shared;
 using ReceptyOks.Shared.OCR;
@@ -47,13 +48,13 @@ public partial class RecipeEditViewModel : ObservableObject, IDisposable
     private CategoryLocal? selectedCategory;
 
     [ObservableProperty]
-    private ObservableCollection<CategoryLocal> categories = [];
+    private ObservableRangeCollection<CategoryLocal> categories = [];
 
     [ObservableProperty]
-    private ObservableCollection<EditableIngredient> ingredients = [];
+    private ObservableRangeCollection<EditableIngredient> ingredients = [];
 
     [ObservableProperty]
-    private ObservableCollection<IngredientLocal> availableIngredients = [];
+    private ObservableRangeCollection<IngredientLocal> availableIngredients = [];
 
     public IReadOnlyList<Units> AvailableUnits { get; } = [.. Enum.GetValues<Units>().Cast<Units>()];
 
@@ -122,19 +123,8 @@ public partial class RecipeEditViewModel : ObservableObject, IDisposable
     {
         if (_isInitialized) return;
 
-        var cats = await _database.GetCategoriesAsync();
-        Categories.Clear();
-        foreach (var cat in cats)
-        {
-            Categories.Add(cat);
-        }
-
-        var ings = await _database.GetIngredientsAsync();
-        AvailableIngredients.Clear();
-        foreach (var ing in ings)
-        {
-            AvailableIngredients.Add(ing);
-        }
+        Categories.ReplaceRange(await _database.GetCategoriesAsync());
+        AvailableIngredients.ReplaceRange(await _database.GetIngredientsAsync());
         RefreshIngredientSuggestions();
 
         _isInitialized = true;
@@ -167,25 +157,30 @@ public partial class RecipeEditViewModel : ObservableObject, IDisposable
         }
 
         var recipeIngredients = await _database.GetRecipeIngredientsAsync(id);
+        var ingredientsById = AvailableIngredients.ToDictionary(i => i.Id);
+        var editable = new List<EditableIngredient>(recipeIngredients.Count);
+
         foreach (var ri in recipeIngredients)
         {
-            var ingredient = AvailableIngredients.FirstOrDefault(i => i.Id == ri.IngredientId);
-            if (ingredient is not null)
+            if (!ingredientsById.TryGetValue(ri.IngredientId, out var ingredient))
+                continue;
+
+            var selectedUnitLocal = Units.Brak;
+            if (!string.IsNullOrWhiteSpace(ri.Unit) && Enum.TryParse<Units>(ri.Unit, out var parsedUnitLocal))
+                selectedUnitLocal = parsedUnitLocal;
+
+            editable.Add(new EditableIngredient
             {
-                Units selectedUnitLocal = Units.Brak;
-                if (!string.IsNullOrWhiteSpace(ri.Unit) && Enum.TryParse<Units>(ri.Unit, out var parsedUnitLocal))
-                    selectedUnitLocal = parsedUnitLocal;
-                Ingredients.Add(new EditableIngredient
-                {
-                    Id = ri.Id,
-                    SelectedIngredient = ingredient,
-                    IngredientName = ingredient.Name,
-                    Quantity = ri.Quantity,
-                    SelectedUnit = selectedUnitLocal,
-                    Notes = ri.Notes ?? ""
-                });
-            }
+                Id = ri.Id,
+                SelectedIngredient = ingredient,
+                IngredientName = ingredient.Name,
+                Quantity = ri.Quantity,
+                SelectedUnit = selectedUnitLocal,
+                Notes = ri.Notes ?? ""
+            });
         }
+
+        Ingredients.ReplaceRange(editable);
     }
 
     [RelayCommand]
