@@ -2,6 +2,7 @@ using AsyncAwaitBestPractices;
 using CommunityToolkit.Maui;
 using CommunityToolkit.Maui.Extensions;
 using Microsoft.Maui.Controls.Shapes;
+using ReceptyOks.Helpers;
 using ReceptyOks.Interfaces;
 using ReceptyOks.Services;
 using ReceptyOks.Shared.AI;
@@ -24,10 +25,10 @@ public partial class MealPlanViewModel : ObservableObject
     private string weekRangeText = string.Empty;
 
     [ObservableProperty]
-    private ObservableCollection<DayPlanItem> weekDays = [];
+    private ObservableRangeCollection<DayPlanItem> weekDays = [];
 
     [ObservableProperty]
-    private ObservableCollection<DateSlot> dateSlots = [];
+    private ObservableRangeCollection<DateSlot> dateSlots = [];
 
     [ObservableProperty]
     private bool isWeekExpanded = true;
@@ -36,7 +37,7 @@ public partial class MealPlanViewModel : ObservableObject
     private string weekMealCountText = "Brak posiłków";
 
     [ObservableProperty]
-    private ObservableCollection<RecipeLocal> availableRecipes = [];
+    private ObservableRangeCollection<RecipeLocal> availableRecipes = [];
 
     [ObservableProperty]
     private bool isLoading;
@@ -52,7 +53,7 @@ public partial class MealPlanViewModel : ObservableObject
     private bool isRecipeStepVisible;
 
     [ObservableProperty]
-    private ObservableCollection<CategoryLocal> availableCategories = [];
+    private ObservableRangeCollection<CategoryLocal> availableCategories = [];
 
     [ObservableProperty]
     private CategoryLocal? selectedCategory;
@@ -61,7 +62,7 @@ public partial class MealPlanViewModel : ObservableObject
     private string recipeSearchQuery = string.Empty;
 
     [ObservableProperty]
-    private ObservableCollection<RecipeLocal> filteredRecipes = [];
+    private ObservableRangeCollection<RecipeLocal> filteredRecipes = [];
 
     // Agent readiness state
     [ObservableProperty]
@@ -155,7 +156,7 @@ public partial class MealPlanViewModel : ObservableObject
                 r.Description.Contains(RecipeSearchQuery, StringComparison.OrdinalIgnoreCase));
         }
 
-        FilteredRecipes = new ObservableCollection<RecipeLocal>(source);
+        FilteredRecipes.ReplaceRange(source);
     }
 
     [RelayCommand]
@@ -169,11 +170,8 @@ public partial class MealPlanViewModel : ObservableObject
             // Cache categories and recipes — they rarely change during a session
             if (!_categoriesAndRecipesLoaded)
             {
-                var categories = await _database.GetCategoriesAsync();
-                AvailableCategories = new ObservableCollection<CategoryLocal>(categories);
-
-                var recipes = await _database.GetRecipesAsync();
-                AvailableRecipes = new ObservableCollection<RecipeLocal>(recipes);
+                AvailableCategories.ReplaceRange(await _database.GetCategoriesAsync());
+                AvailableRecipes.ReplaceRange(await _database.GetRecipesAsync());
                 FilterRecipes();
                 _categoriesAndRecipesLoaded = true;
             }
@@ -189,8 +187,8 @@ public partial class MealPlanViewModel : ObservableObject
             var categoryLookup = AvailableCategories.ToDictionary(c => c.Id, c => c.Name);
 
             var today = DateTime.Today;
-            var days = new ObservableCollection<DayPlanItem>();
-            var slots = new ObservableCollection<DateSlot>();
+            var days = new List<DayPlanItem>(7);
+            var slots = new List<DateSlot>(7);
             var totalMeals = 0;
 
             for (var i = 0; i < 7; i++)
@@ -234,8 +232,8 @@ public partial class MealPlanViewModel : ObservableObject
                 days.Add(dayItem);
             }
 
-            WeekDays = days;
-            DateSlots = slots;
+            WeekDays.ReplaceRange(days);
+            DateSlots.ReplaceRange(slots);
             WeekMealCountText = totalMeals switch
             {
                 0 => "Brak posiłków",

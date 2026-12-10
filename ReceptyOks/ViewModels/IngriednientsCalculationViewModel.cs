@@ -1,4 +1,5 @@
 ﻿using AsyncAwaitBestPractices;
+using ReceptyOks.Helpers;
 using ReceptyOks.Shared.Misc;
 using ReceptyOks.Services;
 using Microsoft.Maui.ApplicationModel;
@@ -10,7 +11,7 @@ public partial class IngredientsCalculationViewModel(ILocalDatabase database) : 
     private readonly ILocalDatabase _database = database;
 
     [ObservableProperty]
-    private ObservableCollection<RecipeSummary> recipes = [];
+    private ObservableRangeCollection<RecipeSummary> recipes = [];
 
     public FormShape[] FormTypes { get; } = Enum.GetValues<FormShape>();
 
@@ -18,10 +19,10 @@ public partial class IngredientsCalculationViewModel(ILocalDatabase database) : 
     private RecipeSummary? selectedRecipe;
 
     [ObservableProperty]
-    private ObservableCollection<RecipeIngredientDisplay> ingredients = [];
+    private ObservableRangeCollection<RecipeIngredientDisplay> ingredients = [];
 
     [ObservableProperty]
-    private ObservableCollection<ScaledIngredient> scaledIngredients = [];
+    private ObservableRangeCollection<ScaledIngredient> scaledIngredients = [];
 
     [ObservableProperty]
     private bool isLoading;
@@ -56,8 +57,7 @@ public partial class IngredientsCalculationViewModel(ILocalDatabase database) : 
         try
         {
             IsLoading = true;
-            var recipeList = await _database.GetRecipeSummariesAsync();
-            Recipes = new ObservableCollection<RecipeSummary>(recipeList);
+            Recipes.ReplaceRange(await _database.GetRecipeSummariesAsync());
         }
         finally
         {
@@ -76,12 +76,13 @@ public partial class IngredientsCalculationViewModel(ILocalDatabase database) : 
             IsLoading = true;
             var recipeIngredients = await _database.GetRecipeIngredientsAsync(recipe.Id);
             var allIngredients = await _database.GetIngredientsAsync();
+            var ingredientsById = allIngredients.ToDictionary(i => i.Id);
 
             var displayItems = recipeIngredients
                 .OrderBy(ri => ri.Order)
                 .Select(ri =>
                 {
-                    var ingredient = allIngredients.FirstOrDefault(i => i.Id == ri.IngredientId);
+                    ingredientsById.TryGetValue(ri.IngredientId, out var ingredient);
                     return new RecipeIngredientDisplay
                     {
                         Name = ingredient?.Name ?? "Nieznany",
@@ -92,7 +93,7 @@ public partial class IngredientsCalculationViewModel(ILocalDatabase database) : 
                 })
                 .ToList();
 
-            Ingredients = new ObservableCollection<RecipeIngredientDisplay>(displayItems);
+            Ingredients.ReplaceRange(displayItems);
             ScaledIngredients.Clear();
         }
         finally
@@ -110,7 +111,7 @@ public partial class IngredientsCalculationViewModel(ILocalDatabase database) : 
         {
             ScalingMultiplier = FormCalculator.CalculateMultiplier(OriginalForm, NewForm);
             var scaled = FormCalculator.ScaleIngredients(Ingredients, OriginalForm, NewForm);
-            ScaledIngredients = new ObservableCollection<ScaledIngredient>(scaled);
+            ScaledIngredients.ReplaceRange(scaled);
         }
         catch (DivideByZeroException)
         {
