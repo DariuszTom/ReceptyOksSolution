@@ -17,6 +17,7 @@
 - Log through `ILogger<T>` (Serilog backend); never log secrets or tokens.
 - Prefer `System.Text.Json` for new code; use Newtonsoft only where it's already used.
 - User-facing text is in Polish; code identifiers are in English, except for existing domain names.
+- Never commit to git wihtout user approval make changes in head
 
 ## .NET MAUI
 - Use only .NET MAUI APIs and patterns, never Xamarin.Forms ones. Don't add new usages of `Microsoft.Maui.Controls.Compatibility`.
