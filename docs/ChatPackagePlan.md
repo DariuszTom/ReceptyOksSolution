@@ -1,163 +1,105 @@
-# Plan: Extract the MAUI chat view into a NuGet package
+# MAUI chat package – plan & status
 
-Goal: ship `ChatBotPage` + `ChatBotViewModel` and the chat abstractions as **one** reusable .NET MAUI NuGet package,
+Goal: ship the chat page, view model and abstractions as **one** reusable .NET MAUI NuGet package (`ReceptyOks.Chat.Maui`)
 and have ReceptyOks consume it like any other app.
 
-> Assumption: working package ID `ReceptyOks.Chat.Maui` (rename to e.g. `DariuszTom.Chat.Maui` before first public publish —
-> nuget.org IDs are permanent).
+**Status (2026‑12‑12): extraction complete and merged to `master` (PR #35). Remaining: first publish to nuget.org and
+post‑publish follow‑ups (see [Remaining work](#remaining-work)).**
+
+Legend: ✅ done · 🔄 in progress · ⬜ not started
 
 ---
 
-## Phase 0 – Decisions (½ day)
+## Decisions (final)
 
 | Decision | Choice |
 |---|---|
 | Package count | 1 (`ReceptyOks.Chat.Maui`, `mauilib`) |
-| Target frameworks | `net11.0-android;net11.0-windows10.0.19041.0` (add iOS/MacCatalyst later) |
-| Dependency on `ReceptyOks.Shared` | **None** – the package must be self-contained |
-| Agent abstraction | New minimal `IChatAgent` in the package; app adapts `IAiAgent` to it |
-| Logging | `Microsoft.Extensions.Logging.ILogger<T>` (no Serilog in the package) |
-| Strings | `.resx` (default Polish, `en` optional) |
-| Theming | Package `ChatResources.xaml` with `Chat*` keys, overridable by the host app |
-| Versioning | SemVer, start at `1.0.0-preview.1` |
-
-`IChatAgent` (package):
-```csharp
-public interface IChatAgent
-{
-	string? ConversationId { get; }
-	Task<string> ChatStreamAsync(ChatMessage message, Action<string> onChunk, CancellationToken ct = default);
-	Task<string> SaveConversationAsync(CancellationToken ct = default);
-	Task LoadConversationAsync(string serialized, string conversationId, CancellationToken ct = default);
-	IReadOnlyList<ChatHistoryEntry> GetHistory(string serialized); // replaces direct ConversationHistoryParser use
-	void ClearHistory();
-}
-```
+| Target frameworks | `net11.0-android;net11.0-windows10.0.19041.0` (iOS/MacCatalyst later) |
+| Dependency on `ReceptyOks.Shared` | None – the package is self-contained |
+| Agent abstraction | `IChatAgent` + `IChatAgentFactory` in the package; the app adapts `IAiAgent` via `AiAgentChatAdapter` |
+| Logging | `ILogger<T>` (no Serilog in the package) |
+| Strings | `ChatStrings` POCO on `ChatViewOptions`; **English default**, built-in `ChatStrings.Polish()` preset used by ReceptyOks |
+| Theming | Palette in `ChatResources.xaml` (`Chat*` keys); derived brush/styles built in `ChatTheme.cs` from the *effective* palette so host overrides cascade |
+| View-model lifetime | `ChatBotViewModel` is `IDisposable`, **not** registered in DI; `ChatPage` creates it via `ActivatorUtilities` and disposes it when popped |
+| Versioning | SemVer, `1.0.0-preview.1` first |
+| Publishing | nuget.org via **Trusted Publishing** (OIDC, `NuGet/login@v1`) from `chat-package.yml` on tags `chat-v*`; no API key |
 
 ---
 
-## Phase 1 – Create the project (½ day)
+## Phases
 
-1. `dotnet new mauilib -n ReceptyOks.Chat.Maui -o ReceptyOks.Chat.Maui` and add it to the solution.
-2. csproj essentials:
-   - `UseMaui`, `SingleProject`, `Nullable`, `ImplicitUsings`, TFMs from Phase 0.
-   - `PackageId`, `Version`, `Authors`, `Description`, `PackageTags`, `PackageLicenseExpression`, `PackageReadmeFile`, `RepositoryUrl`.
-   - `IsPackable=true`, `GenerateDocumentationFile=true`, `IncludeSymbols=true`, `SymbolPackageFormat=snupkg`, SourceLink (`Microsoft.SourceLink.GitHub`), `ContinuousIntegrationBuild` in CI.
-3. PackageReferences: `CommunityToolkit.Mvvm`, `CommunityToolkit.Maui`, `UraniumUI.Material`, `UraniumUI.Icons.MaterialSymbols`,
-   `Indiko.Maui.Controls.Markdown`, `Microsoft.Extensions.AI.Abstractions`, `Microsoft.Extensions.Logging.Abstractions`.
-   Keep versions aligned with the app (check `Directory.Build.props`).
-4. Acceptance: empty project builds for both TFMs.
+### ✅ Phase 0 – Decisions
+See table above. Only deviation from the original plan: strings are English-by-default (not `.resx` Polish) with a Polish preset.
 
-## Phase 2 – Contracts (½ day)
+### ✅ Phase 1 – Project
+`ReceptyOks.Chat.Maui` created with package metadata (`PackageId`, `Version`, MIT, README, icon, SourceLink, `snupkg`, deterministic CI build).
 
-Move from `ReceptyOks.Shared/AI/Chat` → `ReceptyOks.Chat.Maui/Abstractions` (namespace `ReceptyOks.Chat.Maui`):
-- `IChatConversationStore`, `ChatConversation`
-- `IChatAttachmentProvider`, `ChatAttachment`
-- `IChatAgentFactory` → change return type to `Task<IChatAgent>`
-- New: `IChatAgent`, `ChatHistoryEntry` (role, text, attachments).
+### ✅ Phase 2 – Contracts
+`IChatAgent`, `IChatAgentFactory`, `IChatConversationStore`, `IChatAttachmentProvider`, `IChatDialogService`,
+`ChatConversation`, `ChatAttachment`, `ChatHistoryEntry` live in `ReceptyOks.Chat.Maui.Abstractions`. Removed from `ReceptyOks.Shared`.
 
-Before deleting from Shared, confirm with Find All References that API / HomeSeeker don't use them (analysis says only the MAUI app does).
-`IAiAgent`, `AiAgent`, `AnthropicAgent`, `ConversationHistoryParser` **stay** in Shared.
+### ✅ Phase 3 – View models
+`ChatBotViewModel`, `ChatMessageViewModel`, `ConversationHistoryItemViewModel` moved and split; `ILogger<T>`; `IChatDialogService`
+abstracts action sheets / alerts / link opening. Hardening done after review:
+- concurrent `InitializeAsync` calls share one in-flight task; failed init is retryable;
+- `Dispose()` coordinates with pending initialization (late agent is disposed, not leaked);
+- all UI state changes marshalled to the main thread; timeout reported separately from user cancel;
+- Clear / Save / New commands disabled while streaming.
 
-## Phase 3 – View models (1 day)
+### ✅ Phase 4 – UI
+`Views/ChatPage.xaml` (compiled bindings), `Controls/BorderlessEditor` + handlers, `Resources/ChatResources.xaml` + `ChatTheme.cs`.
+Accessibility uses `SemanticProperties.Description`. Host can override any `Chat*` key in `Application.Resources`.
 
-1. Move `ChatBotViewModel` and its nested `ChatMessageViewModel`, `ConversationHistoryItemViewModel` (split into own files).
-2. Replace `Serilog.ILogger` with `ILogger<ChatBotViewModel>`.
-3. Replace `_agent` type `IAiAgent` → `IChatAgent`; replace `ConversationHistoryParser.Parse(...)` (line ~538) with `_agent.GetHistory(...)`.
-4. Abstract UI side effects that are hard to test:
-   - action sheet (lines ~310–341) and link opening (~297) → small `IChatDialogService` with a default MAUI implementation (`Shell.Current`/`Launcher`).
-5. Move hardcoded Polish texts to `Resources/Strings/ChatStrings.resx`.
-6. Keep `MainThread` usage (it's MAUI-only package), but isolate via `IDispatcher` if tests need it.
+### ✅ Phase 5 – DI entry point
+`builder.UseChatView(o => …)` registers `ChatPage`, default `AttachmentService`, `MauiChatDialogService`, options and the Shell route.
+Host must register `IChatAgentFactory` + `IChatConversationStore`, call `UseMauiCommunityToolkit()`, `UseUraniumUI()`,
+`UseUraniumUIMaterial()` and register a Material Symbols font under `ChatViewOptions.IconFontFamily`.
 
-## Phase 4 – UI (1–2 days, biggest risk)
+### ✅ Phase 6 – Rewire ReceptyOks
+`ProjectReference` to the package; `AiAgentChatAdapter`, `ReceptyOksChatAgentFactory`, `LocalChatConversationStore` in the app;
+`UseChatView` with `ChatStrings.Polish()`; old registrations/route removed; `ChatPage` hosted from `AppShell.xaml` via `DataTemplate`.
 
-1. Move `ChatBotPage.xaml(.cs)` → `Views/ChatPage.xaml`; keep `x:DataType` compiled bindings.
-2. Move `Controls/BorderlessEditor` (+ platform handlers) into the package.
-3. Create `Resources/ChatResources.xaml` with all ~68 resources the page uses, renamed with a `Chat` prefix
-   (`ChatPrimaryColor`, `ChatBubbleUserBackground`, `ChatBubbleBotBackground`, `ChatInputStyle`…).
-   Use `DynamicResource` for colors so the host can override them; no hardcoded colors in XAML/C#.
-4. Merge `ChatResources.xaml` automatically from `UseChatView()` (add to `Application.Current.Resources.MergedDictionaries` if keys are missing) or document that the app merges it in `App.xaml`.
-5. Acceptance: page renders in a blank sample app with no ReceptyOks resources.
+### ✅ Phase 7 – Tests
+`ReceptyOks.Chat.Maui.Tests` (NUnit + Moq, 76 tests): `AttachmentService`, `ChatBotViewModel` (init/dispose/send/history/attachments),
+`ChatViewExtensions` registrations, `ChatStrings`. Added to CI.
 
-## Phase 5 – DI entry point (½ day)
+### ✅ Phase 8 – Pack & verify locally
+`dotnet pack` produces `.nupkg` + `.snupkg` with README and icon; Android package build and Windows app build verified.
 
-```csharp
-public static MauiAppBuilder UseChatView(this MauiAppBuilder builder, Action<ChatViewOptions>? configure = null)
-```
-- Registers `ChatPage`, `ChatBotViewModel` (transient), `AttachmentService` as default `IChatAttachmentProvider` (`TryAddSingleton`), `IChatDialogService`.
-- Registers Shell route `ChatViewOptions.Route` (default `"chat"`).
-- `ChatViewOptions`: `Route`, `Title`, `EnableAttachments`, `EnableCamera`, `MaxAttachmentSizeBytes`, `ShowConversationHistory`.
-- Fails fast (clear exception) when `IChatAgentFactory` / `IChatConversationStore` are not registered.
-- Also move `AttachmentService` (FilePicker/MediaPicker/FileSystem) here, switch to `ILogger<AttachmentService>`.
-
-## Phase 6 – Rewire ReceptyOks (1 day)
-
-1. Add `ProjectReference` to `ReceptyOks.Chat.Maui` (switch to `PackageReference` in Phase 8).
-2. New `Services/AiAgentChatAdapter : IChatAgent` wrapping `IAiAgent` (uses `ConversationHistoryParser` inside `GetHistory`).
-3. `ReceptyOksChatAgentFactory` implements the package `IChatAgentFactory`, returns the adapter.
-4. `LocalChatConversationStore` implements the package `IChatConversationStore` (stays in the app – sqlite).
-5. `MauiProgram`: `builder.UseChatView(o => o.Route = "ChatBotPage")` + register factory & store.
-6. Remove old registrations: `ApplicationServiceExtensions.cs` (line ~72), `ViewModelServiceExtensions.cs`, `ViewServiceExtensions.cs`, route in `AppShell.xaml`.
-7. In `App.xaml` / `Colors.xaml` map `Chat*` keys to existing app colors so the look is unchanged.
-8. Delete moved files from the app and Shared.
-
-## Phase 7 – Tests (1 day)
-
-- New `ReceptyOks.Chat.Maui.Tests` (NUnit + Moq, `Assert.That`, `Method_Scenario_ExpectedResult`):
-  - move `AttachmentServiceTests`;
-  - `ChatBotViewModel` tests with mocked `IChatAgentFactory`, `IChatAgent`, `IChatConversationStore`, `IChatDialogService`
-	(send message, streaming chunks, load/save conversation, delete, attachments).
-  - `UseChatView` registration tests (missing dependency → exception).
-- In `ReceptyOks_UnitTests`: `AiAgentChatAdapterTests`; `ConversationHistoryParserTests` stay.
-- Add new test project to `dotnet.yml`.
-
-## Phase 8 – Pack & verify locally (½ day)
-
-```powershell
-dotnet pack ReceptyOks.Chat.Maui -c Release -o .\artifacts
-```
-- Add `nuget.config` with a local source `./artifacts` (or `%USERPROFILE%\.nuget\local`).
-- Create a blank `dotnet new maui` sample, reference the package, register a fake `IChatAgentFactory` + in-memory store → verify it works on Windows and Android.
-- Optionally switch ReceptyOks from `ProjectReference` to `PackageReference`.
-
-## Phase 9 – Publish & docs (½ day)
-
-- `README.md` in the package (install, `UseChatView`, required interfaces, theming keys, required permissions).
-- `CHANGELOG.md`.
-- `.github/workflows/chat-package.yml`: on tag `chat-v*` → restore, build, test, `dotnet pack`, `dotnet nuget push` to nuget.org
-  (`NUGET_API_KEY` secret) or GitHub Packages (`GITHUB_TOKEN`).
+### 🔄 Phase 9 – Publish & docs
+- ✅ `README.md`, `CHANGELOG.md`, package icon.
+- ✅ `.github/workflows/chat-package.yml`: test → pack → upload artifact → (on `chat-v*` tag) OIDC login → `dotnet nuget push` → GitHub release.
+- ⬜ nuget.org Trusted Publishing policy: owner `dktomczak`, repo `DariuszTom/ReceptyOksSolution`, workflow `chat-package.yml`, glob `ReceptyOks.Chat.Maui*`.
+- ⬜ GitHub secret `NUGET_USER` = nuget.org profile name.
+- ⬜ `git tag chat-v1.0.0-preview.1 && git push origin chat-v1.0.0-preview.1`.
 
 ---
 
-## File inventory
+## Remaining work
 
-| File | Action |
-|---|---|
-| `ReceptyOks/ViewModels/ChatBotViewModel.cs` | Move → package (split nested VMs) |
-| `ReceptyOks/Views/ChatBotPage.xaml(.cs)` | Move → package as `ChatPage` |
-| `ReceptyOks/Controls/BorderlessEditor*` | Move → package |
-| `ReceptyOks/Services/AttachmentService.cs` | Move → package (ILogger<T>) |
-| `ReceptyOks.Shared/AI/Chat/IChatAgentFactory.cs` | Move → package, returns `IChatAgent` |
-| `ReceptyOks.Shared/AI/Chat/IChatConversationStore.cs` | Move → package |
-| `ReceptyOks.Shared/AI/Chat/IChatAttachmentProvider.cs` | Move → package |
-| `ReceptyOks.Shared/AI/IAiAgent.cs`, `AiAgent.cs`, `ConversationHistoryParser.cs` | Keep |
-| `ReceptyOks/Services/ReceptyOksChatAgentFactory.cs` | Keep, adapt to new interface |
-| `ReceptyOks/Services/LocalChatConversationStore.cs` | Keep |
-| `ReceptyOks/Services/AiAgentChatAdapter.cs` | **New** (app) |
-| `IChatAgent`, `ChatHistoryEntry`, `IChatDialogService`, `ChatViewOptions`, `ChatViewExtensions`, `ChatResources.xaml`, `ChatStrings.resx` | **New** (package) |
-| `ReceptyOks_UnitTests/Services/AttachmentServiceTests.cs` | Move → `ReceptyOks.Chat.Maui.Tests` |
+| # | Item | Notes |
+|---|---|---|
+| 1 | Publish `1.0.0-preview.1` | Policy + secret + tag (Phase 9 checklist above) |
+| 2 | Switch ReceptyOks to `PackageReference` | Proves the package is self-contained; keep `ProjectReference` only in a local/dev configuration if needed |
+| 3 | Consume-it-yourself test | Blank `dotnet new maui` app following README only; fix doc gaps |
+| 4 | Analyzer clean-up | `MVVMTK0045` → partial properties; `CsWinRT1032` in `AttachmentService.cs` → concrete array types |
+| 5 | More TFMs | `net11.0-ios`, `net11.0-maccatalyst` |
+| 6 | Sample app | `samples/` in repo, linked from README |
+| 7 | `1.0.0` stable | After abstractions survive one consumer upgrade without breaking changes |
 
-## Risks
+---
 
-- **Resource coupling** (~68 `StaticResource` keys) – mitigated by `ChatResources.xaml` + host overrides.
-- **Shell routes** – package registers its route; app must not register the same route twice.
-- **Permissions** – camera / media / storage must be declared by the host (`AndroidManifest.xml`, `Package.appxmanifest`); document in README.
-- **Third-party versions** – UraniumUI / Indiko versions in the package become constraints for host apps; keep minimal versions.
-- **Package handlers** – `UseMauiCommunityToolkit()`, `UseUraniumUI()` must be called by the host or inside `UseChatView()` (decide once, document).
+## Risks (current view)
+
+- **Third-party versions** – UraniumUI / Indiko / CommunityToolkit versions in the package are constraints for hosts; keep lower bounds minimal.
+- **Permissions** – camera / media / storage must be declared by the host; documented in README.
+- **Host handler setup** – `UseMauiCommunityToolkit()` / `UseUraniumUI()` are the host's responsibility (documented); forgetting them fails at runtime, not compile time.
+- **Package ID** – `ReceptyOks.Chat.Maui` becomes permanent on first nuget.org push; rename now if a neutral ID is preferred.
 
 ## Acceptance criteria
 
-- `ReceptyOks.Chat.Maui` has no reference to `ReceptyOks.Shared`, Serilog, or app resources.
-- `dotnet pack` produces `.nupkg` + `.snupkg`.
-- Blank MAUI sample app shows a working chat with only `UseChatView()` + two registrations.
-- ReceptyOks chat looks and behaves as before; all tests green in CI.
+- ✅ No reference to `ReceptyOks.Shared`, Serilog or app resources.
+- ✅ `dotnet pack` produces `.nupkg` + `.snupkg`.
+- ✅ ReceptyOks chat looks and behaves as before; CI green.
+- ⬜ Blank MAUI sample app shows a working chat with only `UseChatView()` + two registrations (pending item 3).
