@@ -1,10 +1,10 @@
-# MAUI chat package – plan & status
+﻿# MAUI chat package – plan & status
 
 Goal: ship the chat page, view model and abstractions as **one** reusable .NET MAUI NuGet package (`ReceptyOks.Chat.Maui`)
 and have ReceptyOks consume it like any other app.
 
-**Status (2026‑12‑12): extraction complete and merged to `master` (PR #35). Remaining: first publish to nuget.org and
-post‑publish follow‑ups (see [Remaining work](#remaining-work)).**
+**Status (2026-12-12): extraction complete and merged to `master` (PR #35). Remaining: first publish to nuget.org and
+post-publish follow-ups (see [Remaining work](#remaining-work)).**
 
 Legend: ✅ done · 🔄 in progress · ⬜ not started
 
