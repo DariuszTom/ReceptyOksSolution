@@ -56,10 +56,13 @@ jobs:
       if: startsWith(github.ref, 'refs/tags/chat-v')
       env:
         NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-      run: dotnet nuget push "artifacts/*.nupkg" --api-key "$env:NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+      run: |
+        $package = Get-ChildItem artifacts -Filter *.nupkg | Select-Object -First 1
+        if (-not $package) { throw "No .nupkg found in artifacts" }
+        dotnet nuget push $package.FullName --api-key "$env:NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
     - name: Create GitHub release
       if: startsWith(github.ref, 'refs/tags/chat-v')
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: gh release create "$env:GITHUB_REF_NAME" artifacts/*.nupkg --title "$env:GITHUB_REF_NAME" --generate-notes
+      run: gh release create "$env:GITHUB_REF_NAME" (Get-ChildItem artifacts -Filter *.nupkg).FullName --title "$env:GITHUB_REF_NAME" --generate-notes
