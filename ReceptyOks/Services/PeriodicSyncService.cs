@@ -63,7 +63,6 @@ namespace ReceptyOks.Services
         private async Task ShowNotificationAsync(SyncResult syncResult)
         {
             if (syncResult == null) return;
-            // Przełącz na main thread dla operacji UI
             await MainThread.InvokeOnMainThreadAsync(async () =>
             {
                 if (syncResult.Success)

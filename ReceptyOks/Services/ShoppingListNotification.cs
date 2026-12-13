@@ -12,18 +12,20 @@ public sealed class ShoppingListNotification(
     AppNotification notification,
     ILogger<ShoppingListNotification> logger,
     AppSettings appSettings,
-    IPreferences preferences) : BackgroundService
+    IPreferences preferences,
+    TimeProvider? timeProvider = null) : BackgroundService
 {
     private readonly NotificationSettings _settings = appSettings.Notifications;
     private readonly IPreferences _preferences = preferences;
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await Task.Delay(_settings.StartupDelay, stoppingToken).ConfigureAwait(false);
+        await Task.Delay(_settings.StartupDelay, _time, stoppingToken).ConfigureAwait(false);
 
         await CheckForNewItemsAsync(stoppingToken).ConfigureAwait(false);
 
-        using PeriodicTimer timer = new(TimeSpan.FromMinutes(_settings.ShoppingListCheckIntervalMinutes));
+        using PeriodicTimer timer = new(TimeSpan.FromMinutes(_settings.ShoppingListCheckIntervalMinutes), _time);
 
         try
         {
@@ -38,20 +40,19 @@ public sealed class ShoppingListNotification(
         }
     }
 
-    private DateTime GetLastTimeCheck()
-    {
-        var ticks = _preferences.Get(_settings.PreferenceKey, DateTime.UtcNow.Ticks);
-        return new DateTime(ticks, DateTimeKind.Utc);
-    }
+    private DateTime? GetLastTimeCheck() =>
+        _preferences.ContainsKey(_settings.PreferenceKey)
+            ? new DateTime(_preferences.Get(_settings.PreferenceKey, 0L), DateTimeKind.Utc)
+            : null;
 
     private void SetLastTimeCheck(DateTime value)
     {
-        _preferences?.Set(_settings.PreferenceKey, value.Ticks);
+        _preferences.Set(_settings.PreferenceKey, value.Ticks);
     }
 
     private async Task CheckForNewItemsAsync(CancellationToken cancellationToken)
     {
-        var checkTime = DateTime.UtcNow;
+        var checkTime = _time.GetUtcNow().UtcDateTime;
 
         try
         {
@@ -65,6 +66,13 @@ public sealed class ShoppingListNotification(
             }
 
             var previousCheck = GetLastTimeCheck();
+            if (previousCheck is null)
+            {
+                // First run: establish a baseline instead of notifying about the whole existing list.
+                SetLastTimeCheck(checkTime);
+                return;
+            }
+
             var newItems = result.Data
                 .Where(item => item.CreatedAt > previousCheck)
                 .ToList();

@@ -202,13 +202,58 @@ public class ShoppingListNotificationTests
         Assert.Pass();
     }
 
-    private ShoppingListNotification CreateSut() =>
+    [Test]
+    public async Task CheckForNewItems_FirstRun_DoesNotNotifyAndStoresBaseline()
+    {
+        var now = new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero);
+        SetupServiceReturns([new() { Name = "Mleko", CreatedAt = now.UtcDateTime.AddMinutes(-1) }]);
+        _preferencesMock.Setup(p => p.ContainsKey(_appSettings.Notifications.PreferenceKey)).Returns(false);
+
+        var sut = CreateSut(new FixedTimeProvider(now));
+
+        await sut.StartAsync(CancellationToken.None);
+        await Task.Delay(200);
+        await sut.StopAsync(CancellationToken.None);
+
+        _notificationManagerMock.Verify(
+            n => n.SendNotification(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTime?>()),
+            Times.Never);
+        _preferencesMock.Verify(
+            p => p.Set(_appSettings.Notifications.PreferenceKey, now.UtcTicks),
+            Times.Once);
+    }
+
+    [Test]
+    public async Task CheckForNewItems_StoredCheckTime_UsesTimeProviderForNewBaseline()
+    {
+        var now = new DateTimeOffset(2026, 12, 13, 8, 0, 0, TimeSpan.Zero);
+        SetupServiceReturns([]);
+        SetupLastCheckTime(now.UtcDateTime.AddMinutes(-5));
+
+        var sut = CreateSut(new FixedTimeProvider(now));
+
+        await sut.StartAsync(CancellationToken.None);
+        await Task.Delay(200);
+        await sut.StopAsync(CancellationToken.None);
+
+        _preferencesMock.Verify(
+            p => p.Set(_appSettings.Notifications.PreferenceKey, now.UtcTicks),
+            Times.Once);
+    }
+
+    private ShoppingListNotification CreateSut(TimeProvider? timeProvider = null) =>
         new(
             _serviceMock.Object,
             _appNotification,
             Mock.Of<ILogger<ShoppingListNotification>>(),
             _appSettings,
-            _preferencesMock.Object);
+            _preferencesMock.Object,
+            timeProvider);
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
 
     private void SetupServiceReturns(List<ShoppingListItem> items)
     {
@@ -219,6 +264,9 @@ public class ShoppingListNotificationTests
 
     private void SetupLastCheckTime(DateTime lastCheck)
     {
+        _preferencesMock
+            .Setup(p => p.ContainsKey(_appSettings.Notifications.PreferenceKey))
+            .Returns(true);
         _preferencesMock
             .Setup(p => p.Get(_appSettings.Notifications.PreferenceKey, It.IsAny<long>()))
             .Returns(lastCheck.Ticks);
