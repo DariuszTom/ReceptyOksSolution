@@ -80,6 +80,7 @@
 		<PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
 		<PackageReference Include="SQLitePCLRaw.lib.e_sqlite3.android" Version="2.1.14" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+		<PackageReference Include="ReceptyOks.Chat.Maui" Version="1.0.0-preview.1" />
 		<PackageReference Include="UraniumUI" Version="3.0.0" />
 		<PackageReference Include="UraniumUI.Icons.MaterialIcons" Version="3.0.0" />
 		<PackageReference Include="UraniumUI.Icons.MaterialSymbols" Version="3.0.0" />
@@ -96,7 +97,6 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\ReceptyOks.BlazorComponents\ReceptyOks.BlazorComponents.csproj" />
-		<ProjectReference Include="..\ReceptyOks.Chat.Maui\ReceptyOks.Chat.Maui.csproj" />
 		<ProjectReference Include="..\ReceptyOks.Shared\ReceptyOks.Shared.csproj" />
 	</ItemGroup>
 
