@@ -64,9 +64,9 @@
 	<ItemGroup>
 		<PackageReference Include="Anthropic" Version="13.12.0" />
 		<PackageReference Include="AsyncAwaitBestPractices" Version="11.0.0" />
-		<PackageReference Include="CommunityToolkit.Maui" Version="17.0.0" />
+		<PackageReference Include="CommunityToolkit.Maui" Version="18.0.0" />
 		<PackageReference Include="Mapsui.Maui" Version="5.2.0" />
-		<PackageReference Include="Microsoft.Maui.Controls" Version="11.0.0" />
+		<PackageReference Include="Microsoft.Maui.Controls" Version="11.0.20" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
 		<PackageReference Include="Microsoft.Extensions.Http" Version="11.0.0" />
 		<PackageReference Include="Microsoft.Extensions.ServiceDiscovery" Version="11.0.1" />
@@ -80,7 +80,7 @@
 		<PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
 		<PackageReference Include="SQLitePCLRaw.lib.e_sqlite3.android" Version="2.1.14" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-		<PackageReference Include="ReceptyOks.Chat.Maui" Version="1.0.0-preview.1" />
+		<PackageReference Include="ReceptyOks.Chat.Maui" Version="1.0.0" />
 		<PackageReference Include="UraniumUI" Version="3.0.0" />
 		<PackageReference Include="UraniumUI.Icons.MaterialIcons" Version="3.0.0" />
 		<PackageReference Include="UraniumUI.Icons.MaterialSymbols" Version="3.0.0" />
