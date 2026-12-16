@@ -6,6 +6,10 @@ public static class DatabaseExtensions
 {
     public const string ProductionConnectionStringName = "DefaultConnection";
 
+    // Both contexts share one database, so each needs its own migrations history table.
+    public const string RecipeMigrationsHistoryTable = "__EFMigrationsHistory_Recipe";
+    public const string HomeSeekerMigrationsHistoryTable = "__EFMigrationsHistory_HomeSeeker";
+
     /// <summary>
     /// Konfiguruje bazę danych SQL Server.
     /// Development: kontener SQL Server zarządzany przez Aspire (AppHost wstrzykuje connection string).
@@ -19,7 +23,8 @@ public static class DatabaseExtensions
         var connectionString = GetRequiredConnectionString(environment, configuration);
 
         // Use pooling to reduce memory allocations (default pool size 1024)
-        services.AddDbContextPool<RecipeDbContext>(options => options.UseRecipeSqlServer(connectionString));
+        services.AddDbContextPool<RecipeDbContext>(options =>
+            options.UseRecipeSqlServer(connectionString, RecipeMigrationsHistoryTable));
 
         return services;
     }
@@ -52,7 +57,8 @@ public static class DatabaseExtensions
 
     internal static DbContextOptionsBuilder UseRecipeSqlServer(
         this DbContextOptionsBuilder options,
-        string connectionString) =>
+        string connectionString,
+        string migrationsHistoryTable) =>
         options.UseSqlServer(connectionString, opts =>
         {
             opts.CommandTimeout(240);
@@ -61,13 +67,6 @@ public static class DatabaseExtensions
                 maxRetryDelay: TimeSpan.FromSeconds(10),
                 errorNumbersToAdd: null);
             opts.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
+            opts.MigrationsHistoryTable(migrationsHistoryTable);
         });
-
-    public static IApplicationBuilder EnsureDatabaseCreated(this IApplicationBuilder app)
-    {
-        using var scope = app.ApplicationServices.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<RecipeDbContext>();
-        db.Database.EnsureCreated();
-        return app;
-    }
 }

@@ -30,6 +30,7 @@
 ## API
 - Validate requests with FluentValidation; keep controllers/endpoints thin.
 - Secrets come from Azure Key Vault or user-secrets, never from appsettings.
+- Schema changes go through EF Core migrations (applied at API startup by `MigrationExtensions`): after changing a model run `dotnet ef migrations add <Name> --context <RecipeDbContext|HomeSeekerDbContext> --output-dir Migrations/<Recipe|HomeSeeker>` in `ReceptyOks.Api`; never use `EnsureCreated()` or manual `ALTER TABLE` in app code. See `docs/ef-migrations-plan.md`.
 
 ## AI
 - Use the `Units` enum (`ReceptyOks.Shared`) to build unit lists in AI prompts programmatically (e.g., `EnumHelpers.ToList<Units>()`); don't hardcode unit names.

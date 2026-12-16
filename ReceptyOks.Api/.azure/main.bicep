@@ -77,7 +77,7 @@ param sqlEntraAdminObjectId string
 //   CREATE USER [receptyoks-api] FROM EXTERNAL PROVIDER;
 //   ALTER ROLE db_datareader ADD MEMBER [receptyoks-api];
 //   ALTER ROLE db_datawriter ADD MEMBER [receptyoks-api];
-//   ALTER ROLE db_ddladmin ADD MEMBER [receptyoks-api];  -- app creates/extends tables at startup
+//   ALTER ROLE db_ddladmin ADD MEMBER [receptyoks-api];  -- app applies EF Core migrations at startup
 resource sqlServer 'Microsoft.Sql/servers@2023-05-01-preview' = {
   name: sqlServerName
   location: location

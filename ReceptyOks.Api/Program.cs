@@ -149,11 +149,8 @@ app.UseApiKeyAuth();
 // Endpoint-level authorization (only endpoints that opt in via RequireAuthorization are affected)
 app.UseAuthorization();
 
-// Automatyczne tworzenie/migracja bazy danych
-app.EnsureDatabaseCreated();
-
-// HomeSeeker tables (uses CreateTables() if database exists)
-app.EnsureHomeSeekerTablesCreated();
+// EF Core migrations for both contexts (existing EnsureCreated databases are baselined automatically)
+await app.MigrateDatabasesAsync();
 
 // Aspire health checks etc.
 app.MapDefaultEndpoints();
@@ -180,4 +177,4 @@ app.MapSyncEndpoints();
 app.MapHomeSeekerEndpoints();
 app.MapAnthropicProxy();
 app.MapRobotsEndpoints();
-app.Run();
+await app.RunAsync();

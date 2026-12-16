@@ -241,7 +241,9 @@ The `ReceptyOks.BlazorComponents` project provides:
 
 ### Development Environment
 - **API**: SQL Server container managed by Aspire (`ReceptyOksSolution.AppHost`). Start the AppHost, not the API project directly. The container (`sql`, database `ReceptyOks`) is persistent and its data lives in the `receptyoks-sql-data` volume. Requires Docker Desktop or Podman. The API reads the `ConnectionStrings:receptyoksdb` connection string injected by Aspire.
-  - To fill it with a copy of production data, run `scripts\Import-ProductionDatabase.ps1` (see the script header)
+  - Schema is managed by EF Core migrations (`ReceptyOks.Api/Migrations`), applied automatically at API startup. A database created before migrations existed is baselined automatically on first start.
+  - To fill it with a copy of production data, run `scripts\Import-ProductionDatabase.ps1` (see the script header). Deleting the `receptyoks-sql-data` volume gives you a fresh, empty, migrated database instead.
+  - Adding a migration: `cd ReceptyOks.Api; dotnet ef migrations add <Name> --context <RecipeDbContext|HomeSeekerDbContext> --output-dir Migrations/<Recipe|HomeSeeker>` (see `docs/ef-migrations-plan.md`).
 - **Client**: Local SQLite database (`recipes_local.db`) stored in app data directory
 - **Logs**: Application logs stored locally using Serilog file sink
 

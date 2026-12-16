@@ -128,10 +128,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     {
         var host = base.CreateHost(builder);
 
-        // Ensure database is created after the host is built
+        // The app migrator skips non-SQL Server providers, so the test schemas are created here.
         using var scope = host.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<RecipeDbContext>();
-        db.Database.EnsureCreated();
+        scope.ServiceProvider.GetRequiredService<RecipeDbContext>().Database.EnsureCreated();
+        scope.ServiceProvider.GetRequiredService<HomeSeekerDbContext>().Database.EnsureCreated();
 
         return host;
     }

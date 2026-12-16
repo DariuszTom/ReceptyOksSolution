@@ -3,9 +3,6 @@ using HomeSeeker.Configuration;
 using HomeSeeker.Evaluation;
 using HomeSeeker.Scrapers;
 using HomeSeeker.Services;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using Polly;
@@ -35,147 +32,10 @@ public static class HomeSeekerExtensions
     {
         var connectionString = DatabaseExtensions.GetRequiredConnectionString(environment, configuration);
 
-        services.AddDbContextPool<HomeSeekerDbContext>(options => options.UseRecipeSqlServer(connectionString));
+        services.AddDbContextPool<HomeSeekerDbContext>(options =>
+            options.UseRecipeSqlServer(connectionString, DatabaseExtensions.HomeSeekerMigrationsHistoryTable));
 
         return services;
-    }
-
-    /// <summary>
-    /// Ensures HomeSeeker tables are created without affecting other tables.
-    /// Uses CreateTables() if database exists but HomeSeeker tables don't.
-    /// 
-    /// NOTE: Future column changes require manual SQL - project doesn't use migrations.
-    /// </summary>
-    public static IApplicationBuilder EnsureHomeSeekerTablesCreated(this IApplicationBuilder app)
-    {
-        using var scope = app.ApplicationServices.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<HomeSeekerDbContext>();
-        var logger = scope.ServiceProvider.GetRequiredService<ILogger<HomeSeekerDbContext>>();
-
-        try
-        {
-            // Try to query SearchProfiles - if table doesn't exist, create tables
-            var canConnect = db.Database.CanConnect();
-            if (!canConnect)
-            {
-                // Fresh database - EnsureCreated will work
-                db.Database.EnsureCreated();
-                logger.LogInformation("HomeSeeker database created");
-                return app;
-            }
-
-            // Database exists - check if our tables exist
-            try
-            {
-                _ = db.SearchProfiles.Any();
-                logger.LogDebug("HomeSeeker tables already exist");
-            }
-            catch (Exception)
-            {
-                // Tables don't exist - create just our tables
-                var creator = db.GetService<IRelationalDatabaseCreator>();
-                creator.CreateTables();
-                logger.LogInformation("HomeSeeker tables created in existing database");
-                return app;
-            }
-
-            // The upgrade SQL below is SQL Server specific; tests swap in other providers.
-            if (!db.Database.IsSqlServer())
-            {
-                return app;
-            }
-
-            // Lightweight in-place schema upgrades. The project does not use EF
-            // migrations; these guard existing DBs created before a column was added.
-            EnsureColumn(db, logger, "SearchProfiles", "ScanLeaseUntil", "DATETIME2 NULL");
-            EnsureColumn(db, logger, "SearchProfiles", "ScanLeaseToken", "UNIQUEIDENTIFIER NULL");
-            EnsureColumn(db, logger, "SearchProfiles", "OwnerId", "NVARCHAR(200) NULL");
-            // Existing profiles/listings predate apartments, so they default to House (1).
-            EnsureColumn(db, logger, "SearchProfiles", "PropertyTypes", "INT NOT NULL DEFAULT 1");
-            EnsureColumn(db, logger, "HouseListings", "PropertyType", "INT NOT NULL DEFAULT 1");
-            EnsureColumn(db, logger, "SearchProfiles", "MinRooms", "INT NULL");
-            EnsureColumn(db, logger, "HouseListings", "DistanceFromCenterKm", "FLOAT NULL");
-            EnsureColumn(db, logger, "HouseListings", "DistanceIsApproximate", "BIT NOT NULL DEFAULT 0");
-            EnsureColumn(db, logger, "HouseListings", "DevelopmentKey", "NVARCHAR(100) NULL");
-            EnsureColumn(db, logger, "HouseListings", "Latitude", "FLOAT NULL");
-            EnsureColumn(db, logger, "HouseListings", "Longitude", "FLOAT NULL");
-            EnsureColumn(db, logger, "HouseListings", "CoordinatesApproximate", "BIT NOT NULL DEFAULT 0");
-            EnsureColumn(db, logger, "SearchProfiles", "HomeLatitude", "FLOAT NULL");
-            EnsureColumn(db, logger, "SearchProfiles", "HomeLongitude", "FLOAT NULL");
-            EnsureColumn(db, logger, "SearchProfiles", "HomeLabel", "NVARCHAR(200) NULL");
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Failed to ensure HomeSeeker tables are created");
-            throw;
-        }
-
-        return app;
-    }
-
-    private static void EnsureColumn(
-        HomeSeekerDbContext db,
-        ILogger logger,
-        string table,
-        string column,
-        string sqlServerType)
-    {
-        if (ColumnExists(db, table, column))
-        {
-            logger.LogDebug("{Column} column already present on {Table}", column, table);
-            return;
-        }
-
-        var sql = $"ALTER TABLE {table} ADD {column} {sqlServerType};";
-
-        try
-        {
-            db.Database.ExecuteSqlRaw(sql);
-            logger.LogInformation("Added {Column} column to {Table}", column, table);
-        }
-        catch (Exception ex) when (ColumnExists(db, table, column))
-        {
-            // Lost a race with another instance that added the column concurrently.
-            logger.LogDebug(ex, "{Column} column was added concurrently by another instance", column);
-        }
-        // Any other failure (missing DDL rights, transient DB error) propagates so startup
-        // fails fast instead of every later profile query failing at runtime.
-    }
-
-    private static bool ColumnExists(HomeSeekerDbContext db, string table, string column)
-    {
-        var connection = db.Database.GetDbConnection();
-        var wasClosed = connection.State != System.Data.ConnectionState.Open;
-        if (wasClosed)
-        {
-            connection.Open();
-        }
-
-        try
-        {
-            using var command = connection.CreateCommand();
-            command.CommandText =
-                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = @table AND COLUMN_NAME = @column;";
-
-            var tableParam = command.CreateParameter();
-            tableParam.ParameterName = "@table";
-            tableParam.Value = table;
-            command.Parameters.Add(tableParam);
-
-            var columnParam = command.CreateParameter();
-            columnParam.ParameterName = "@column";
-            columnParam.Value = column;
-            command.Parameters.Add(columnParam);
-
-            return Convert.ToInt32(command.ExecuteScalar()) > 0;
-        }
-        finally
-        {
-            if (wasClosed)
-            {
-                connection.Close();
-            }
-        }
     }
 
     /// <summary>

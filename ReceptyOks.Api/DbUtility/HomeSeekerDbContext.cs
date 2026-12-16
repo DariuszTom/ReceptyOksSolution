@@ -57,6 +57,8 @@ public class HomeSeekerDbContext(DbContextOptions<HomeSeekerDbContext> options) 
             entity.Property(l => l.Title).IsRequired().HasMaxLength(500);
             entity.Property(l => l.Location).HasMaxLength(300);
             entity.Property(l => l.DevelopmentKey).HasMaxLength(100);
+            // Matches the DEFAULT constraint the pre-migrations ALTER TABLE created in production.
+            entity.Property(l => l.CoordinatesApproximate).HasDefaultValue(false);
 
             // Decimal precision
             entity.Property(l => l.Price).HasPrecision(18, 2);
