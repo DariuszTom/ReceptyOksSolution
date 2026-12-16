@@ -9,7 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Geo" Version="3.2.0" />
     <PackageReference Include="HtmlAgilityPack" Version="1.13.1" />
-    <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
