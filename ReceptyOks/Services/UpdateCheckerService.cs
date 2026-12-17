@@ -46,39 +46,58 @@ public class UpdateCheckerService
         }
     }
 
-    public async Task<bool> IsUpdateAvailableAsync(string apptVersion)
+    public async Task<bool> IsUpdateAvailableAsync(string apptVersion) =>
+        await GetAvailableUpdateAsync(apptVersion).ConfigureAwait(false) is not null;
+
+    /// <summary>Returns the latest release when it is newer than <paramref name="appVersion"/>; otherwise <c>null</c>.</summary>
+    public async Task<GitHubRelease?> GetAvailableUpdateAsync(string appVersion)
     {
         var latest = await GetLatestReleaseAsync().ConfigureAwait(false);
-        if (latest == null)return false;
+        if (latest == null) return null;
 
         string serverVersion = VersionInfo.ConvertVersionToNumeric(latest.TagName ?? string.Empty);
-        string currentVersion = VersionInfo.ConvertVersionToNumeric(apptVersion);
+        string currentVersion = VersionInfo.ConvertVersionToNumeric(appVersion);
         _logger.LogInformation("Checking for updates. Current version: {CurrentVersion}, Latest version: {LatestVersion}", currentVersion, serverVersion);
         if (Version.TryParse(currentVersion, out var current) && Version.TryParse(serverVersion, out var latestVer))
         {
-            return latestVer > current;
+            return latestVer > current ? latest : null;
         }
-        return false;
+        return null;
     }
+
+    /// <summary>
+    /// Returns the first APK asset whose download URL is an HTTPS link on github.com, so a tampered
+    /// or unexpected release payload can't make the app open an arbitrary download.
+    /// </summary>
+    public static GitHubAsset? GetTrustedApkAsset(GitHubRelease? release) =>
+        release?.Assets?.FirstOrDefault(a =>
+            a.Name != null
+            && a.Name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)
+            && IsTrustedDownloadUrl(a.DownloadUrl));
+
+    internal static bool IsTrustedDownloadUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme == Uri.UriSchemeHttps
+        && string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase);
+
     public async Task UpdateApp()
     {
         string currentVersion = AppInfo.VersionString; // MAUI: aktualna wersja aplikacji
 
-        if (await IsUpdateAvailableAsync(currentVersion))
-        {
-            var latest = await GetLatestReleaseAsync();
-            var apkAsset = latest?.Assets?.FirstOrDefault(a => a.Name != null && a.Name.EndsWith(".apk"));
-            if (apkAsset != null && apkAsset.DownloadUrl != null)
-            {
-                // Wyświetl użytkownikowi informację i link do pobrania APK
-                await Shell.Current.DisplayAlertAsync(
-                    "Nowa wersja dostępna",
-                    $"Dostępna jest nowa wersja aplikacji ({latest?.TagName}).{Environment.NewLine} Czy chcesz pobrać aktualizację?",
-                    "Pobierz", "Anuluj");
+        var latest = await GetAvailableUpdateAsync(currentVersion);
+        var apkAsset = GetTrustedApkAsset(latest);
+        if (apkAsset?.DownloadUrl is null)
+            return;
 
-                // Otwórz link do pobrania APK
-                await Launcher.Default.OpenAsync(apkAsset.DownloadUrl);
-            }
+        // Wyświetl użytkownikowi informację i link do pobrania APK
+        var accepted = await Shell.Current.DisplayAlertAsync(
+            "Nowa wersja dostępna",
+            $"Dostępna jest nowa wersja aplikacji ({latest?.TagName}).{Environment.NewLine} Czy chcesz pobrać aktualizację?",
+            "Pobierz", "Anuluj");
+
+        if (accepted)
+        {
+            await Launcher.Default.OpenAsync(apkAsset.DownloadUrl);
         }
     }
 }

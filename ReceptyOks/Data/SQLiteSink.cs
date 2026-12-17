@@ -5,10 +5,14 @@ using System.Text.Json;
 
 namespace ReceptyOks.Data;
 
-public class SQLiteSink : ILogEventSink
+public sealed class SQLiteSink : ILogEventSink, IDisposable
 {
     private readonly string _databasePath;
     private readonly object _syncRoot = new();
+
+    // Reused for the lifetime of the sink: opening a SQLite connection per log event is costly
+    // and log events are emitted synchronously, often from the UI thread.
+    private SQLiteConnection? _connection;
 
     public SQLiteSink(string databasePath)
     {
@@ -21,7 +25,7 @@ public class SQLiteSink : ILogEventSink
         {
             try
             {
-                using var db = new SQLiteConnection(_databasePath);
+                var db = _connection ??= OpenConnection();
 
                 var logEntry = new LogEntry
                 {
@@ -40,8 +44,35 @@ public class SQLiteSink : ILogEventSink
             }
             catch
             {
-                // Prevent logging errors from crashing the app
+                // Prevent logging errors from crashing the app; reopen on the next event.
+                _connection?.Dispose();
+                _connection = null;
             }
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_syncRoot)
+        {
+            _connection?.Dispose();
+            _connection = null;
+        }
+    }
+
+    private SQLiteConnection OpenConnection()
+    {
+        var connection = new SQLiteConnection(_databasePath);
+        try
+        {
+            connection.EnableWriteAheadLogging();
+            connection.CreateTable<LogEntry>();
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
         }
     }
 }

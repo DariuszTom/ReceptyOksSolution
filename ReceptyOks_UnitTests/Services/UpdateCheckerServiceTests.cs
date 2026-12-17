@@ -187,6 +187,50 @@ public class UpdateCheckerServiceTests
         Assert.That(result, Is.False);
     }
 
+    [Test]
+    public async Task GetAvailableUpdateAsync_NewerRelease_ReturnsReleaseWithSingleRequest()
+    {
+        SetupResponses(JsonResponse("""{ "tag_name": "v2.0.0" }"""));
+
+        var release = await _service.GetAvailableUpdateAsync("1.0.0");
+
+        Assert.That(release?.TagName, Is.EqualTo("v2.0.0"));
+        VerifyRequestCount(1);
+    }
+
+    [Test]
+    public async Task GetAvailableUpdateAsync_SameVersion_ReturnsNull()
+    {
+        SetupResponses(JsonResponse("""{ "tag_name": "v1.0.0" }"""));
+
+        var release = await _service.GetAvailableUpdateAsync("1.0.0");
+
+        Assert.That(release, Is.Null);
+    }
+
+    [TestCase("https://github.com/owner/repo/releases/download/v1/app.apk", true)]
+    [TestCase("http://github.com/owner/repo/releases/download/v1/app.apk", false)]
+    [TestCase("https://github.com.evil.example/app.apk", false)]
+    [TestCase("https://evil.example/app.apk", false)]
+    [TestCase("file:///sdcard/app.apk", false)]
+    [TestCase(null, false)]
+    public void GetTrustedApkAsset_DownloadUrl_ReturnsAssetOnlyForHttpsGitHub(string? url, bool expected)
+    {
+        var release = new GitHubRelease { Assets = [new GitHubAsset { Name = "app.apk", DownloadUrl = url }] };
+
+        var asset = UpdateCheckerService.GetTrustedApkAsset(release);
+
+        Assert.That(asset is not null, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void GetTrustedApkAsset_NonApkAsset_ReturnsNull()
+    {
+        var release = new GitHubRelease { Assets = [new GitHubAsset { Name = "notes.txt", DownloadUrl = "https://github.com/o/r/notes.txt" }] };
+
+        Assert.That(UpdateCheckerService.GetTrustedApkAsset(release), Is.Null);
+    }
+
     private static HttpResponseMessage JsonResponse(string json) =>
         new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 

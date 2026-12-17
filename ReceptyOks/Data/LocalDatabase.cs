@@ -6,6 +6,7 @@ namespace ReceptyOks.Data;
 public class LocalDatabase : ILocalDatabase
 {
     private SQLiteAsyncConnection? _database;
+    private readonly SemaphoreSlim _initLock = new(1, 1);
     private readonly string _dbPath;
 
     public LocalDatabase(AppSettings settings)
@@ -18,18 +19,33 @@ public class LocalDatabase : ILocalDatabase
         if (_database is not null)
             return _database;
 
-        _database = new SQLiteAsyncConnection(_dbPath, SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+        await _initLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_database is not null)
+                return _database;
 
-        await _database.CreateTableAsync<RecipeLocal>().ConfigureAwait(false);
-        await _database.CreateTableAsync<CategoryLocal>().ConfigureAwait(false);
-        await _database.CreateTableAsync<IngredientLocal>().ConfigureAwait(false);
-        await _database.CreateTableAsync<RecipeIngredientLocal>().ConfigureAwait(false);
-        await _database.CreateTableAsync<SyncInfo>().ConfigureAwait(false);
-        await _database.CreateTableAsync<LogEntry>().ConfigureAwait(false);
-        await _database.CreateTableAsync<ConversationLocal>().ConfigureAwait(false);
-        await _database.CreateTableAsync<MealPlanLocal>().ConfigureAwait(false);
+            var database = new SQLiteAsyncConnection(_dbPath, SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
 
-        return _database;
+            // WAL lets readers run concurrently with the writer (e.g. the Serilog SQLite sink).
+            await database.EnableWriteAheadLoggingAsync().ConfigureAwait(false);
+
+            await database.CreateTableAsync<RecipeLocal>().ConfigureAwait(false);
+            await database.CreateTableAsync<CategoryLocal>().ConfigureAwait(false);
+            await database.CreateTableAsync<IngredientLocal>().ConfigureAwait(false);
+            await database.CreateTableAsync<RecipeIngredientLocal>().ConfigureAwait(false);
+            await database.CreateTableAsync<SyncInfo>().ConfigureAwait(false);
+            await database.CreateTableAsync<LogEntry>().ConfigureAwait(false);
+            await database.CreateTableAsync<ConversationLocal>().ConfigureAwait(false);
+            await database.CreateTableAsync<MealPlanLocal>().ConfigureAwait(false);
+
+            _database = database;
+            return database;
+        }
+        finally
+        {
+            _initLock.Release();
+        }
     }
 
     #region Recipes
@@ -47,18 +63,19 @@ public class LocalDatabase : ILocalDatabase
     {
         var db = await GetConnectionAsync().ConfigureAwait(false);
 
-        var query = db.Table<RecipeLocal>().Where(r => !r.IsDeleted);
-
-        if (!string.IsNullOrWhiteSpace(searchQuery))
+        // Project only Id/Title so image blobs and instructions are not loaded for a picker.
+        List<RecipeLocal> recipes;
+        if (string.IsNullOrWhiteSpace(searchQuery))
         {
-            var lowerQuery = searchQuery.ToLower();
-            query = query.Where(r => r.Title.ToLower().Contains(lowerQuery));
+            recipes = await db.QueryAsync<RecipeLocal>(
+                "SELECT Id, Title FROM Recipes WHERE IsDeleted = 0 ORDER BY Title").ConfigureAwait(false);
         }
-
-        var recipes = await query
-            .OrderBy(r => r.Title)
-            .ToListAsync()
-            .ConfigureAwait(false);
+        else
+        {
+            recipes = await db.QueryAsync<RecipeLocal>(
+                "SELECT Id, Title FROM Recipes WHERE IsDeleted = 0 AND instr(lower(Title), ?) > 0 ORDER BY Title",
+                searchQuery.ToLower()).ConfigureAwait(false);
+        }
 
         return recipes.Select(r => new RecipeSummary(r.Id, r.Title)).ToList();
     }
@@ -89,29 +106,25 @@ public class LocalDatabase : ILocalDatabase
         if (recipes is null || recipes.Count == 0 || ingredientsId is null)
             return recipes ?? new List<RecipeLocal>();
 
-        var ingredientsList = ingredientsId?.ToList() ?? new List<Guid>();
+        var ingredientsList = ingredientsId.Distinct().ToList();
         if (ingredientsList.Count == 0)
             return recipes;
 
         var db = await GetConnectionAsync().ConfigureAwait(false);
-        var filteredRecipes = new List<RecipeLocal>();
 
-        foreach (var recipe in recipes)
-        {
-            var recipeIngredients = await db.Table<RecipeIngredientLocal>()
-                .Where(ri => ri.RecipeId == recipe.Id)
-                .ToListAsync().ConfigureAwait(false);
+        // One query for all matching links instead of one query per recipe (N+1).
+        var links = await db.Table<RecipeIngredientLocal>()
+            .Where(ri => ingredientsList.Contains(ri.IngredientId))
+            .ToListAsync().ConfigureAwait(false);
 
-            var recipeIngredientIds = recipeIngredients.Select(ri => ri.IngredientId).ToHashSet();
+        // SprawdŸ czy przepis zawiera wszystkie wymagane sk³adniki
+        var matchingRecipeIds = links
+            .GroupBy(ri => ri.RecipeId)
+            .Where(g => g.Select(ri => ri.IngredientId).Distinct().Count() == ingredientsList.Count)
+            .Select(g => g.Key)
+            .ToHashSet();
 
-            // SprawdŸ czy przepis zawiera wszystkie wymagane sk³adniki
-            if (ingredientsList.All(ingId => recipeIngredientIds.Contains(ingId)))
-            {
-                filteredRecipes.Add(recipe);
-            }
-        }
-
-        return filteredRecipes;
+        return recipes.Where(r => matchingRecipeIds.Contains(r.Id)).ToList();
     }
     public async Task<int> SaveRecipeAsync(RecipeLocal recipe)
     {
@@ -257,21 +270,17 @@ public class LocalDatabase : ILocalDatabase
     {
         var db = await GetConnectionAsync().ConfigureAwait(false);
 
-        // Usuñ stare
-        var existing = await db.Table<RecipeIngredientLocal>()
-            .Where(ri => ri.RecipeId == recipeId)
-            .ToListAsync().ConfigureAwait(false);
-        foreach (var item in existing)
-        {
-            await db.DeleteAsync(item).ConfigureAwait(false);
-        }
-
-        // Dodaj nowe
         foreach (var ingredient in ingredients)
         {
             ingredient.RecipeId = recipeId;
-            await db.InsertAsync(ingredient).ConfigureAwait(false);
         }
+
+        // Single transaction: atomic replace and far fewer disk syncs than per-row statements.
+        await db.RunInTransactionAsync(conn =>
+        {
+            conn.Execute("DELETE FROM RecipeIngredients WHERE RecipeId = ?", recipeId);
+            conn.InsertAll(ingredients, runInTransaction: false);
+        }).ConfigureAwait(false);
     }
 
     #endregion
@@ -337,55 +346,22 @@ public class LocalDatabase : ILocalDatabase
     public async Task ApplyServerRecipeAsync(RecipeLocal recipe)
     {
         var db = await GetConnectionAsync().ConfigureAwait(false);
-        var existing = await db.Table<RecipeLocal>()
-            .FirstOrDefaultAsync(r => r.Id == recipe.Id).ConfigureAwait(false);
-
         recipe.IsDirty = false;
-
-        if (existing is null)
-        {
-            await db.InsertAsync(recipe).ConfigureAwait(false);
-        }
-        else
-        {
-            await db.UpdateAsync(recipe).ConfigureAwait(false);
-        }
+        await db.InsertOrReplaceAsync(recipe).ConfigureAwait(false);
     }
 
     public async Task ApplyServerCategoryAsync(CategoryLocal category)
     {
         var db = await GetConnectionAsync().ConfigureAwait(false);
-        var existing = await db.Table<CategoryLocal>()
-            .FirstOrDefaultAsync(c => c.Id == category.Id).ConfigureAwait(false);
-
         category.IsDirty = false;
-
-        if (existing is null)
-        {
-            await db.InsertAsync(category).ConfigureAwait(false);
-        }
-        else
-        {
-            await db.UpdateAsync(category).ConfigureAwait(false);
-        }
+        await db.InsertOrReplaceAsync(category).ConfigureAwait(false);
     }
 
     public async Task ApplyServerIngredientAsync(IngredientLocal ingredient)
     {
         var db = await GetConnectionAsync().ConfigureAwait(false);
-        var existing = await db.Table<IngredientLocal>()
-            .FirstOrDefaultAsync(i => i.Id == ingredient.Id).ConfigureAwait(false);
-
         ingredient.IsDirty = false;
-
-        if (existing is null)
-        {
-            await db.InsertAsync(ingredient).ConfigureAwait(false);
-        }
-        else
-        {
-            await db.UpdateAsync(ingredient).ConfigureAwait(false);
-        }
+        await db.InsertOrReplaceAsync(ingredient).ConfigureAwait(false);
     }
 
     #endregion
@@ -591,8 +567,9 @@ public class LocalDatabase : ILocalDatabase
             return [];
 
         var db = await GetConnectionAsync().ConfigureAwait(false);
+        var recipeIds = mealPlans.Select(mp => mp.RecipeId).Distinct().ToList();
         var recipes = await db.Table<RecipeLocal>()
-            .Where(r => !r.IsDeleted)
+            .Where(r => !r.IsDeleted && recipeIds.Contains(r.Id))
             .ToListAsync().ConfigureAwait(false);
         var recipeLookup = recipes.ToDictionary(r => r.Id);
 
@@ -633,19 +610,8 @@ public class LocalDatabase : ILocalDatabase
     public async Task ApplyServerMealPlanAsync(MealPlanLocal mealPlan)
     {
         var db = await GetConnectionAsync().ConfigureAwait(false);
-        var existing = await db.Table<MealPlanLocal>()
-            .FirstOrDefaultAsync(mp => mp.Id == mealPlan.Id).ConfigureAwait(false);
-
         mealPlan.IsDirty = false;
-
-        if (existing is null)
-        {
-            await db.InsertAsync(mealPlan).ConfigureAwait(false);
-        }
-        else
-        {
-            await db.UpdateAsync(mealPlan).ConfigureAwait(false);
-        }
+        await db.InsertOrReplaceAsync(mealPlan).ConfigureAwait(false);
     }
 
     #endregion

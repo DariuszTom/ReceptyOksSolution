@@ -27,11 +27,10 @@ public partial class SettingsViewModel : ObservableObject
         IsChecking = true;
         UpdateStatus = "Sprawdzanie...";
         var currentVersion = Microsoft.Maui.ApplicationModel.AppInfo.VersionString;
-        var isUpdate = await _updateChecker.IsUpdateAvailableAsync(currentVersion);
-        if (isUpdate)
+        var latest = await _updateChecker.GetAvailableUpdateAsync(currentVersion);
+        if (latest is not null)
         {
-            var latest = await _updateChecker.GetLatestReleaseAsync();
-            var apkAsset = latest?.Assets?.FirstOrDefault(a => a.Name != null && a.Name.EndsWith(".apk"));
+            var apkAsset = UpdateCheckerService.GetTrustedApkAsset(latest);
             if (apkAsset != null)
             {
                 UpdateStatus = $"Dostępna nowa wersja: {latest?.TagName}";

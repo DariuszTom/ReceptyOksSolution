@@ -230,6 +230,60 @@ public sealed class WebBrowsingToolTests
         Assert.That(result, Does.Contain(expectedContent));
     }
 
+    [TestCase("http://localhost/admin")]
+    [TestCase("http://127.0.0.1:8080/")]
+    [TestCase("http://192.168.1.1/")]
+    [TestCase("http://10.0.0.5/")]
+    [TestCase("http://172.16.0.1/")]
+    [TestCase("http://169.254.169.254/latest/meta-data/")]
+    [TestCase("http://[::1]/")]
+    [TestCase("http://[fd00::1]/")]
+    [TestCase("http://printer.local/")]
+    public async Task FetchWebPageAsync_PrivateNetworkUrl_ReturnsErrorWithoutSendingRequest(string url)
+    {
+        var mockHandler = CreateMockHandler("secret", "text/plain");
+        using var httpClient = new HttpClient(mockHandler.Object);
+        using var tool = new WebBrowsingTool(httpClient);
+
+        var result = await tool.FetchWebPageAsync(url);
+
+        Assert.That(result, Is.EqualTo("Error: Access to local or private network addresses is not allowed."));
+        mockHandler.Protected().Verify("SendAsync", Times.Never(), ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>());
+    }
+
+    [Test]
+    public async Task FetchWebPageAsync_RedirectToPrivateNetwork_ReturnsErrorWithoutContent()
+    {
+        var mockHandler = new Mock<HttpMessageHandler>();
+        mockHandler
+            .Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("router config", Encoding.UTF8, "text/plain"),
+                RequestMessage = new HttpRequestMessage(HttpMethod.Get, "http://192.168.0.1/config")
+            });
+        using var httpClient = new HttpClient(mockHandler.Object);
+        using var tool = new WebBrowsingTool(httpClient);
+
+        var result = await tool.FetchWebPageAsync("http://203.0.113.10/");
+
+        Assert.That(result, Does.Not.Contain("router config"));
+        Assert.That(result, Is.EqualTo("Error: Access to local or private network addresses is not allowed."));
+    }
+
+    [Test]
+    public async Task FetchWebPageAsync_ResponseLargerThanLimit_ReadsOnlyUpToLimit()
+    {
+        var mockHandler = CreateMockHandler(new string('a', WebBrowsingTool.MaxResponseBytes + 1000), "text/plain");
+        using var httpClient = new HttpClient(mockHandler.Object);
+        using var tool = new WebBrowsingTool(httpClient, maxContentLength: int.MaxValue);
+
+        var result = await tool.FetchWebPageAsync("http://203.0.113.10/");
+
+        Assert.That(result.Count(c => c == 'a'), Is.EqualTo(WebBrowsingTool.MaxResponseBytes));
+    }
+
     /// <summary>
     /// Tests that FetchWebPageAsync returns error for non-success status codes.
     /// </summary>

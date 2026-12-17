@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Web;
@@ -13,6 +15,9 @@ namespace ReceptyOks.Shared.AI;
 /// </summary>
 public sealed partial class WebBrowsingTool : IDisposable
 {
+    /// <summary>Upper bound on downloaded bytes per page so a huge or endless response can't exhaust memory.</summary>
+    public const int MaxResponseBytes = 2 * 1024 * 1024;
+
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
     private readonly int _maxContentLength;
@@ -87,8 +92,22 @@ public sealed partial class WebBrowsingTool : IDisposable
 
         try
         {
+            // The URL comes from the model and may be steered by prompt injection in fetched pages,
+            // so never let it reach loopback/LAN services (router admin pages, dev servers, etc.).
+            if (await IsPrivateNetworkTargetAsync(uri, cancellationToken).ConfigureAwait(false))
+            {
+                return "Error: Access to local or private network addresses is not allowed.";
+            }
+
             using var response = await _httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
+
+            var finalUri = response.RequestMessage?.RequestUri;
+            if (finalUri is not null && finalUri != uri
+                && await IsPrivateNetworkTargetAsync(finalUri, cancellationToken).ConfigureAwait(false))
+            {
+                return "Error: Access to local or private network addresses is not allowed.";
+            }
 
             if (!response.IsSuccessStatusCode)
             {
@@ -96,7 +115,7 @@ public sealed partial class WebBrowsingTool : IDisposable
             }
 
             var contentType = response.Content.Headers.ContentType?.MediaType ?? System.Net.Mime.MediaTypeNames.Text.Html;
-            var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var content = await ReadContentBoundedAsync(response.Content, cancellationToken).ConfigureAwait(false);
 
             if (string.IsNullOrWhiteSpace(content))
             {
@@ -194,6 +213,93 @@ public sealed partial class WebBrowsingTool : IDisposable
         {
             return $"Error: Unexpected error during search: {ex.Message}";
         }
+    }
+
+    private static async Task<string> ReadContentBoundedAsync(HttpContent content, CancellationToken cancellationToken)
+    {
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while (buffer.Length < MaxResponseBytes
+               && (read = await stream.ReadAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, MaxResponseBytes - buffer.Length)), cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            buffer.Write(chunk, 0, read);
+        }
+
+        var encoding = Encoding.UTF8;
+        var charset = content.Headers.ContentType?.CharSet?.Trim('"');
+        if (!string.IsNullOrWhiteSpace(charset))
+        {
+            try
+            {
+                encoding = Encoding.GetEncoding(charset);
+            }
+            catch (ArgumentException)
+            {
+                // Unknown charset - fall back to UTF-8.
+            }
+        }
+
+        return encoding.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+    }
+
+    /// <summary>
+    /// Returns <c>true</c> when the host is (or resolves to) a loopback, private, link-local or otherwise
+    /// non-public address. Resolution failures return <c>false</c>: the request itself will then fail.
+    /// </summary>
+    internal static async Task<bool> IsPrivateNetworkTargetAsync(Uri uri, CancellationToken cancellationToken)
+    {
+        if (uri.IsLoopback || uri.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (IPAddress.TryParse(uri.DnsSafeHost, out var literal))
+        {
+            return IsNonPublicAddress(literal);
+        }
+
+        try
+        {
+            var addresses = await Dns.GetHostAddressesAsync(uri.DnsSafeHost, cancellationToken).ConfigureAwait(false);
+            return addresses.Any(IsNonPublicAddress);
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool IsNonPublicAddress(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
+        {
+            return true;
+        }
+
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            var first = address.GetAddressBytes()[0];
+            return address.IsIPv6LinkLocal || address.IsIPv6SiteLocal || address.IsIPv6Multicast
+                || (first & 0xFE) == 0xFC; // fc00::/7 unique local
+        }
+
+        var b = address.GetAddressBytes();
+        return b[0] == 0                                   // 0.0.0.0/8
+            || b[0] == 10                                  // 10.0.0.0/8
+            || b[0] == 127                                 // 127.0.0.0/8
+            || (b[0] == 100 && b[1] >= 64 && b[1] <= 127)  // 100.64.0.0/10 CGNAT
+            || (b[0] == 169 && b[1] == 254)                // 169.254.0.0/16 link-local / cloud metadata
+            || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)   // 172.16.0.0/12
+            || (b[0] == 192 && b[1] == 168)                // 192.168.0.0/16
+            || b[0] >= 224;                                // multicast + reserved
     }
 
     /// <summary>
