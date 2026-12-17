@@ -23,11 +23,18 @@ param appName string = 'receptyoks'
 @description('Docker image name (without tag, including owner). Example: dariusztom/receptyoks-api')
 param containerImage string
 
-@description('Docker image tag. The Container App is pinned to a stable tag (default: release) that is promoted manually via the GitHub Actions workflow_dispatch on docker-build.yml. Untested images tagged :<sha> or :master are never pulled by the app.')
+@description('Docker image tag used only when containerImageDigest is empty (initial provisioning). Deployments performed by GitHub Actions always pin the image by digest.')
 param containerImageTag string = 'release'
+
+@description('Immutable image digest (sha256:...) to deploy. When set, it takes precedence over containerImageTag so the Container App never pulls a mutable tag. The promote/rollback workflows set this via `az containerapp update --image <repo>@<digest>`.')
+param containerImageDigest string = ''
 
 @description('Container registry host (e.g., ghcr.io). For public GHCR images no credentials are required.')
 param containerRegistry string = 'ghcr.io'
+
+var containerImageRef = empty(containerImageDigest)
+  ? '${containerRegistry}/${containerImage}:${containerImageTag}'
+  : '${containerRegistry}/${containerImage}@${containerImageDigest}'
 
 // =====================================================
 // SECRETS - these are stored in Azure Key Vault
@@ -305,7 +312,7 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: '${appName}-api'
-          image: '${containerRegistry}/${containerImage}:${containerImageTag}'
+          image: containerImageRef
           resources: {
             cpu: json('0.25')
             memory: '0.5Gi'

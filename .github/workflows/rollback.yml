@@ -10,6 +10,8 @@ name: Rollback API (:release)
 #                = '<short-sha>' (e.g. 'a1b2c3d') - any image built by
 #                  "Build and Push Docker Image"
 #
+# The Container App is updated to the target image's immutable digest
+# ('<repo>@sha256:...'); ':release' is retagged only as a marker.
 # Before ':release' is overwritten, the current ':release' is saved as
 # ':release-previous', so running this workflow again with the default
 # value undoes the rollback.
@@ -101,17 +103,15 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      - name: Restart Container App to pull :release
+      - name: Deploy Container App by image digest
         run: |
-          REVISION=$(az containerapp show \
+          IMAGE="${{ steps.images.outputs.repo }}@${{ steps.images.outputs.target_digest }}"
+          az containerapp update \
             --name ${{ secrets.CONTAINER_APP_NAME }} \
             --resource-group ${{ secrets.AZURE_RESOURCE_GROUP }} \
-            --query "properties.latestRevisionName" -o tsv)
-          az containerapp revision restart \
-            --name ${{ secrets.CONTAINER_APP_NAME }} \
-            --resource-group ${{ secrets.AZURE_RESOURCE_GROUP }} \
-            --revision "$REVISION"
-          echo "Restarted revision: $REVISION"
+            --image "${IMAGE}" \
+            --query "properties.latestRevisionName" -o tsv
+          echo "Deployed image: ${IMAGE}"
 
       - name: Summary
         if: always()

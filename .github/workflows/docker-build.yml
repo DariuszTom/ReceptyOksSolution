@@ -3,9 +3,11 @@ name: Build and Push Docker Image
 # ---------------------------------------------------------------------------
 # Release model
 # ---------------------------------------------------------------------------
-# The Azure Container App is pinned in Bicep to the ':release' tag.
-# Regular pushes to master DO NOT change ':release' - they only publish a
-# freshly built ':<sha>' (and ':master') image to GHCR for testing.
+# The Azure Container App is always deployed by immutable image digest
+# (ghcr.io/<owner>/receptyoks-api@sha256:...). The ':release' tag is kept
+# only as a human-readable marker of what is currently in production.
+# Regular pushes to master DO NOT deploy - they only publish a freshly
+# built ':<sha>' (and ':master') image to GHCR for testing.
 #
 # To promote a build to production:
 #   1. GitHub -> Actions -> "Build and Push Docker Image" -> Run workflow
@@ -16,8 +18,9 @@ name: Build and Push Docker Image
 #
 # The workflow will:
 #   - Build & push ':<sha>' (and ':master' when run on master)
-#   - Retag the built (or specified source_tag) image as ':release' in GHCR
-#   - Restart the Azure Container App so it pulls the new ':release'
+#   - Resolve the digest of the built (or specified source_tag) image
+#   - Retag it as ':release' in GHCR (marker only)
+#   - Update the Azure Container App to '<repo>@<digest>' (new revision)
 #
 # Rollback:
 #   Use the "Rollback API (:release)" workflow (rollback.yml). Before
@@ -141,40 +144,64 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Retag source image as :release
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Resolve digest and retag source image as :release
+        id: images
+        env:
+          SOURCE_TAG_INPUT: ${{ github.event.inputs.source_tag }}
+          BUILT_SHA_TAG: ${{ needs.build.outputs.image_sha_tag }}
         run: |
           OWNER="${{ github.repository_owner }}"
-          OWNER="${OWNER,,}"
-          SOURCE_TAG="${{ github.event.inputs.source_tag }}"
-          if [[ -z "${SOURCE_TAG}" ]]; then
-            SOURCE_TAG="${{ needs.build.outputs.image_sha_tag }}"
+          REPO="ghcr.io/${OWNER,,}/receptyoks-api"
+          SOURCE_TAG="${SOURCE_TAG_INPUT:-${BUILT_SHA_TAG}}"
+          if [[ ! "${SOURCE_TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error::Invalid tag '${SOURCE_TAG}'"; exit 1
           fi
-          SOURCE="ghcr.io/${OWNER}/receptyoks-api:${SOURCE_TAG}"
-          TARGET="ghcr.io/${OWNER}/receptyoks-api:release"
-          if docker pull "${TARGET}"; then
-            docker tag "${TARGET}" "ghcr.io/${OWNER}/receptyoks-api:release-previous"
-            docker push "ghcr.io/${OWNER}/receptyoks-api:release-previous"
+
+          if ! SOURCE_DIGEST=$(docker buildx imagetools inspect "${REPO}:${SOURCE_TAG}" --format '{{json .Manifest.Digest}}' | tr -d '"'); then
+            echo "::error::Image ${REPO}:${SOURCE_TAG} does not exist in GHCR"; exit 1
           fi
-          echo "Promoting ${SOURCE} -> ${TARGET}"
-          docker pull "${SOURCE}"
-          docker tag "${SOURCE}" "${TARGET}"
-          docker push "${TARGET}"
+          if [[ ! "${SOURCE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Unexpected digest '${SOURCE_DIGEST}'"; exit 1
+          fi
+
+          CURRENT_DIGEST=$(docker buildx imagetools inspect "${REPO}:release" --format '{{json .Manifest.Digest}}' 2>/dev/null | tr -d '"' || true)
+          if [[ -n "${CURRENT_DIGEST}" && "${CURRENT_DIGEST}" != "${SOURCE_DIGEST}" ]]; then
+            docker buildx imagetools create --tag "${REPO}:release-previous" "${REPO}@${CURRENT_DIGEST}"
+          fi
+
+          echo "Promoting ${REPO}:${SOURCE_TAG} (${SOURCE_DIGEST}) -> ${REPO}:release"
+          docker buildx imagetools create --tag "${REPO}:release" "${REPO}@${SOURCE_DIGEST}"
+
+          echo "repo=${REPO}" >> "$GITHUB_OUTPUT"
+          echo "source_tag=${SOURCE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "digest=${SOURCE_DIGEST}" >> "$GITHUB_OUTPUT"
 
       - name: Azure login
         uses: azure/login@v2
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      - name: Restart Container App to pull new :release image
-        # The Container App is pinned to ':release' in Bicep; because the tag is
-        # mutable, we only need to restart the latest revision to force a fresh pull.
+      - name: Deploy Container App by image digest
+        # Pinning by digest makes the deployed artifact immutable: a retag of
+        # ':release' in GHCR can never silently change what Azure runs.
         run: |
-          REVISION=$(az containerapp revision list \
+          IMAGE="${{ steps.images.outputs.repo }}@${{ steps.images.outputs.digest }}"
+          az containerapp update \
             --name ${{ secrets.CONTAINER_APP_NAME }} \
             --resource-group ${{ secrets.AZURE_RESOURCE_GROUP }} \
-            --query "[0].name" -o tsv)
-          az containerapp revision restart \
-            --name ${{ secrets.CONTAINER_APP_NAME }} \
-            --resource-group ${{ secrets.AZURE_RESOURCE_GROUP }} \
-            --revision "$REVISION"
-          echo "Restarted revision: $REVISION"
+            --image "${IMAGE}" \
+            --query "properties.latestRevisionName" -o tsv
+          echo "Deployed image: ${IMAGE}"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Promote of receptyoks-api"
+            echo "- Source tag: \`${{ steps.images.outputs.source_tag }}\`"
+            echo "- Deployed digest: \`${{ steps.images.outputs.digest }}\`"
+            echo "- Triggered by: @${{ github.actor }}"
+          } >> "$GITHUB_STEP_SUMMARY"
