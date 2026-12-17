@@ -34,9 +34,12 @@ namespace ReceptyOks.Data
         Task<List<(MealPlanLocal MealPlan, RecipeLocal? Recipe)>> GetMealPlansWithRecipesAsync(DateTime startDate, DateTime endDate);
         Task<RecipeLocal?> GetRecipeAsync(Guid id);
         Task<List<RecipeIngredientLocal>> GetRecipeIngredientsAsync(Guid recipeId);
+        /// <summary>Lists recipes without <see cref="RecipeLocal.Instructions"/> (left empty).</summary>
         Task<List<RecipeLocal>> GetRecipesAsync();
+        Task<List<RecipeLocal>> GetRecipesWithInstructionsAsync();
         Task<List<RecipeSummary>> GetRecipeSummariesAsync(string? searchQuery = null);
         Task<List<RecipeLocal>> GetRecipesByCategoryAndIngriendentsAsync(Guid categoryId, IEnumerable<Guid>? ingredientsId);
+        /// <summary>Lists recipes without <see cref="RecipeLocal.Instructions"/> (left empty).</summary>
         Task<List<RecipeLocal>> GetRecipesByCategoryAsync(Guid categoryId);
         Task<int> PurgeDeletedConversationsAsync();
         Task<int> SaveCategoryAsync(CategoryLocal category);
@@ -45,6 +48,7 @@ namespace ReceptyOks.Data
         Task<int> SaveMealPlanAsync(MealPlanLocal mealPlan);
         Task<int> SaveRecipeAsync(RecipeLocal recipe);
         Task SaveRecipeIngredientsAsync(Guid recipeId, List<RecipeIngredientLocal> ingredients);
+        /// <summary>Searches recipes without <see cref="RecipeLocal.Instructions"/> (left empty).</summary>
         Task<List<RecipeLocal>> SearchRecipesAsync(string query);
         Task SetLastSyncTimeAsync(DateTime syncTime);
     }

@@ -50,7 +50,20 @@ public class LocalDatabase : ILocalDatabase
 
     #region Recipes
 
+    // Every column except Instructions: it holds rich HTML (often with base64 images, megabytes per row)
+    // and is only needed by detail/edit/sync, which load it via GetRecipeAsync/GetRecipesWithInstructionsAsync.
+    private const string RecipeListColumns =
+        "Id, Title, Description, PreparationTimeMinutes, CookingTimeMinutes, Servings, Image, ImageContentType, " +
+        "CategoryId, CreatedAt, UpdatedAt, LastSyncedAt, IsDeleted, IsDirty";
+
     public async Task<List<RecipeLocal>> GetRecipesAsync()
+    {
+        var db = await GetConnectionAsync().ConfigureAwait(false);
+        return await db.QueryAsync<RecipeLocal>(
+            $"SELECT {RecipeListColumns} FROM Recipes WHERE IsDeleted = 0 ORDER BY CreatedAt DESC").ConfigureAwait(false);
+    }
+
+    public async Task<List<RecipeLocal>> GetRecipesWithInstructionsAsync()
     {
         var db = await GetConnectionAsync().ConfigureAwait(false);
         return await db.Table<RecipeLocal>()
@@ -90,10 +103,9 @@ public class LocalDatabase : ILocalDatabase
     public async Task<List<RecipeLocal>> GetRecipesByCategoryAsync(Guid categoryId)
     {
         var db = await GetConnectionAsync().ConfigureAwait(false);
-        return await db.Table<RecipeLocal>()
-            .Where(r => r.CategoryId == categoryId && !r.IsDeleted)
-            .OrderByDescending(r => r.CreatedAt)
-            .ToListAsync().ConfigureAwait(false);
+        return await db.QueryAsync<RecipeLocal>(
+            $"SELECT {RecipeListColumns} FROM Recipes WHERE CategoryId = ? AND IsDeleted = 0 ORDER BY CreatedAt DESC",
+            categoryId).ConfigureAwait(false);
     }
     public async Task<List<RecipeLocal>> GetRecipesByCategoryAndIngriendentsAsync(Guid categoryId, IEnumerable<Guid>? ingredientsId)
     {
@@ -162,11 +174,10 @@ public class LocalDatabase : ILocalDatabase
     {
         var db = await GetConnectionAsync().ConfigureAwait(false);
         var lowerQuery = query.ToLower();
-        return await db.Table<RecipeLocal>()
-            .Where(r => !r.IsDeleted &&
-                (r.Title.ToLower().Contains(lowerQuery) || r.Description.ToLower().Contains(lowerQuery)))
-            .OrderByDescending(r => r.CreatedAt)
-            .ToListAsync().ConfigureAwait(false);
+        return await db.QueryAsync<RecipeLocal>(
+            $"SELECT {RecipeListColumns} FROM Recipes WHERE IsDeleted = 0 " +
+            "AND (instr(lower(Title), ?) > 0 OR instr(lower(Description), ?) > 0) ORDER BY CreatedAt DESC",
+            lowerQuery, lowerQuery).ConfigureAwait(false);
     }
     #endregion
 

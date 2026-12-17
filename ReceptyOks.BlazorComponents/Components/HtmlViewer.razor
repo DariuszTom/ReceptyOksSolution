@@ -158,8 +158,22 @@
         InvokeAsync(StateHasChanged);
     }
 
-    private static string Sanitize(string? html) =>
-        string.IsNullOrEmpty(html) ? string.Empty : Sanitizer.Sanitize(html);
+    private string? _lastRawHtml;
+    private string _lastSanitizedHtml = string.Empty;
+
+    // Same content is pushed from several lifecycle methods; skip re-sanitizing multi-MB HTML.
+    private string Sanitize(string? html)
+    {
+        if (string.IsNullOrEmpty(html))
+            return string.Empty;
+
+        if (ReferenceEquals(html, _lastRawHtml) || string.Equals(html, _lastRawHtml, StringComparison.Ordinal))
+            return _lastSanitizedHtml;
+
+        _lastSanitizedHtml = Sanitizer.Sanitize(html);
+        _lastRawHtml = html;
+        return _lastSanitizedHtml;
+    }
 
     public void Dispose()
     {

@@ -284,7 +284,7 @@ public class SyncService : ISyncService
 
     private async Task<List<RecipeSyncDto>> GetAllRecipesForUploadAsync()
     {
-        var recipes = await _localDb.GetRecipesAsync().ConfigureAwait(false);
+        var recipes = await _localDb.GetRecipesWithInstructionsAsync().ConfigureAwait(false);
         return await MapRecipesToSyncDtosAsync(recipes).ConfigureAwait(false);
     }
 
