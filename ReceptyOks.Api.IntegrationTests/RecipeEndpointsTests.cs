@@ -188,6 +188,62 @@ public class RecipeEndpointsTests
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
+    private async Task<Guid> CreateDeletedRecipeAsync()
+    {
+        var recipe = new Recipe
+        {
+            Title = "Deleted Recipe",
+            Description = "Soft deleted",
+            Image = [1, 2, 3],
+            ImageContentType = "image/png"
+        };
+        var createResponse = await _client.PostAsJsonAsync("/api/recipes", recipe);
+        var created = await createResponse.Content.ReadFromJsonAsync<Recipe>();
+        var deleteResponse = await _client.DeleteAsync($"/api/recipes/{created!.Id}");
+        Assert.That(deleteResponse.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        return created.Id;
+    }
+
+    [Test]
+    public async Task GetRecipeById_WhenRecipeIsSoftDeleted_ReturnsNotFound()
+    {
+        var id = await CreateDeletedRecipeAsync();
+
+        var response = await _client.GetAsync($"/api/recipes/{id}");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task GetRecipeImage_WhenRecipeIsSoftDeleted_ReturnsNotFound()
+    {
+        var id = await CreateDeletedRecipeAsync();
+
+        var response = await _client.GetAsync($"/api/recipes/{id}/image");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task UpdateRecipe_WhenRecipeIsSoftDeleted_ReturnsNotFound()
+    {
+        var id = await CreateDeletedRecipeAsync();
+
+        var response = await _client.PutAsJsonAsync($"/api/recipes/{id}", new Recipe { Title = "Updated", Description = "Updated" });
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task DeleteRecipe_WhenRecipeIsAlreadySoftDeleted_ReturnsNotFound()
+    {
+        var id = await CreateDeletedRecipeAsync();
+
+        var response = await _client.DeleteAsync($"/api/recipes/{id}");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
     [Test]
     public async Task SearchRecipes_WhenMatchingRecipesExist_ReturnsFilteredList()
     {

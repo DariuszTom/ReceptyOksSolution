@@ -51,7 +51,7 @@ public static class RecipeEndpoints
                 .Include(r => r.Category)
                 .Include(r => r.Ingredients)
                     .ThenInclude(ri => ri.Ingredient)
-                .FirstOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
+                .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted, ct).ConfigureAwait(false);
 
             return recipe is null ? Results.NotFound() : Results.Ok(recipe);
         })
@@ -61,7 +61,7 @@ public static class RecipeEndpoints
         group.MapGet("/{id:guid}/image", async (Guid id, RecipeDbContext db, CancellationToken ct) =>
         {
             var recipe = await db.Recipes
-                .Where(r => r.Id == id)
+                .Where(r => r.Id == id && !r.IsDeleted)
                 .Select(r => new { r.Image, r.ImageContentType })
                 .FirstOrDefaultAsync(ct).ConfigureAwait(false);
 
@@ -91,7 +91,7 @@ public static class RecipeEndpoints
         {
             var recipe = await db.Recipes
                 .Include(r => r.Ingredients)
-                .FirstOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
+                .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted, ct).ConfigureAwait(false);
 
             if (recipe is null)
                 return Results.NotFound();
@@ -123,7 +123,7 @@ public static class RecipeEndpoints
         group.MapDelete("/{id:guid}", async (Guid id, RecipeDbContext db, CancellationToken ct) =>
         {
             var recipe = await db.Recipes.FindAsync([id], ct).ConfigureAwait(false);
-            if (recipe is null)
+            if (recipe is null || recipe.IsDeleted)
                 return Results.NotFound();
 
             recipe.IsDeleted = true;

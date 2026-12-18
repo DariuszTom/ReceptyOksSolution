@@ -3,7 +3,7 @@ namespace ReceptyOks.Shared.Misc;
 public static class UserAgentBuilder
 {
     /// <summary>App identification for public APIs (Nominatim usage policy, OSM tiles, etc.).</summary>
-    public const string App = @$"ReceptyOks/ (+https://github.com/DariuszTom/ReceptyOksSolution)";
+    public const string App = "ReceptyOks/1.0 (+https://github.com/DariuszTom/ReceptyOksSolution)";
 
     private static readonly string[] UserAgents =
     [
