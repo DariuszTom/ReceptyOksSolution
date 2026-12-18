@@ -51,7 +51,7 @@ namespace ReceptyOks.Shared.Misc
         public async Task WriteAllBytesAsync(string path, byte[] bytes, CancellationToken cancellationToken)
         {
             string tempPath = path + TempFileSuffix;
-            FileStream stream = new FileStream(tempPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, Unbuffered, FileOptions.Asynchronous);
+            FileStream stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, Unbuffered, FileOptions.Asynchronous);
 
             try
             {

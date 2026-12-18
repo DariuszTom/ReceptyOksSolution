@@ -1,3 +1,5 @@
+using ReceptyOks.Api.DbUtility;
+
 namespace ReceptyOks.Api.Middleware;
 
 public class RecipeDbContext(DbContextOptions<RecipeDbContext> options) : DbContext(options), IRecipeDbContext
@@ -103,5 +105,25 @@ public class RecipeDbContext(DbContextOptions<RecipeDbContext> options) : DbCont
             entity.HasIndex(mp => mp.UpdatedAt);
             entity.HasIndex(mp => mp.IsDeleted);
         });
+
+        ConfigureUtcTimestamps(modelBuilder);
+    }
+
+    // Only real points in time are UTC; MealPlan.Date is a calendar date and is left untouched.
+    private static void ConfigureUtcTimestamps(ModelBuilder modelBuilder)
+    {
+        var utc = UtcDateTimeConverter.Instance;
+
+        modelBuilder.Entity<Recipe>().Property(e => e.CreatedAt).HasConversion(utc);
+        modelBuilder.Entity<Recipe>().Property(e => e.UpdatedAt).HasConversion(utc);
+        modelBuilder.Entity<Category>().Property(e => e.CreatedAt).HasConversion(utc);
+        modelBuilder.Entity<Category>().Property(e => e.UpdatedAt).HasConversion(utc);
+        modelBuilder.Entity<Ingredient>().Property(e => e.CreatedAt).HasConversion(utc);
+        modelBuilder.Entity<Ingredient>().Property(e => e.UpdatedAt).HasConversion(utc);
+        modelBuilder.Entity<MealPlan>().Property(e => e.CreatedAt).HasConversion(utc);
+        modelBuilder.Entity<MealPlan>().Property(e => e.UpdatedAt).HasConversion(utc);
+        modelBuilder.Entity<ShoppingListItem>().Property(e => e.CreatedAt).HasConversion(utc);
+        modelBuilder.Entity<ShoppingListItem>().Property(e => e.UpdatedAt).HasConversion(utc);
+        modelBuilder.Entity<ShoppingListItem>().Property(e => e.BoughtAt).HasConversion(utc);
     }
 }

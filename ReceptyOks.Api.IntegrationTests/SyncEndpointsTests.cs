@@ -1,5 +1,10 @@
+using Microsoft.Extensions.DependencyInjection;
+using ReceptyOks.Api.Middleware;
+using ReceptyOks.Api.Services;
 using ReceptyOks.Shared.DTOs;
+using ReceptyOks.Shared.Models;
 using System.Net;
+using System.Text.Json;
 
 namespace ReceptyOks.Api.IntegrationTests;
 
@@ -257,5 +262,70 @@ public class SyncEndpointsTests
         Assert.That(syncResponse.Ingredients, Is.Not.Null);
         Assert.That(syncResponse.Recipes, Is.Not.Null);
         Assert.That(syncResponse.MealPlans, Is.Not.Null);
+    }
+
+    private async Task<Guid> CreateCategoryAsync()
+    {
+        var response = await _client.PostAsJsonAsync("/api/categories", new Category { Name = "Zupy" });
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+        var created = await response.Content.ReadFromJsonAsync<Category>();
+        return created!.Id;
+    }
+
+    private Task<HttpResponseMessage> SyncSinceAsync(DateTime lastSyncedAt) =>
+        _client.PostAsJsonAsync("/api/sync", new SyncRequest
+        {
+            LastSyncedAt = lastSyncedAt,
+            ChangedCategories = [],
+            ChangedIngredients = [],
+            ChangedRecipes = [],
+            ChangedMealPlans = []
+        });
+
+    [Test]
+    public async Task Sync_ChangeSlightlyOlderThanLastSyncedAt_IsStillReturned()
+    {
+        // Simulates a write that committed after a concurrent sync returned a later SyncedAt.
+        var categoryId = await CreateCategoryAsync();
+
+        var response = await SyncSinceAsync(DateTime.UtcNow.AddMinutes(1));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var syncResponse = await response.Content.ReadFromJsonAsync<SyncResponse>();
+        Assert.That(syncResponse!.Categories.Select(c => c.Id), Does.Contain(categoryId));
+    }
+
+    [Test]
+    public async Task Sync_ChangeOlderThanOverlapWindow_IsNotReturned()
+    {
+        var categoryId = await CreateCategoryAsync();
+
+        var response = await SyncSinceAsync(DateTime.UtcNow + SyncService.SyncOverlap + TimeSpan.FromMinutes(1));
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        var syncResponse = await response.Content.ReadFromJsonAsync<SyncResponse>();
+        Assert.That(syncResponse!.Categories.Select(c => c.Id), Does.Not.Contain(categoryId));
+    }
+
+    [Test]
+    public async Task FullSync_TimestampStoredWithoutKind_IsSerializedAsUtc()
+    {
+        // SQL Server datetime2 returns DateTimeKind.Unspecified; seed that directly.
+        var unspecified = DateTime.SpecifyKind(new DateTime(2026, 12, 18, 10, 30, 0), DateTimeKind.Unspecified);
+        var categoryId = Guid.NewGuid();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RecipeDbContext>();
+            db.Categories.Add(new Category { Id = categoryId, Name = "Desery", CreatedAt = unspecified, UpdatedAt = unspecified });
+            await db.SaveChangesAsync();
+        }
+
+        var json = await _client.GetStringAsync("/api/sync/full");
+
+        using var document = JsonDocument.Parse(json);
+        var category = document.RootElement.GetProperty("categories").EnumerateArray()
+            .Single(c => c.GetProperty("id").GetGuid() == categoryId);
+        Assert.That(category.GetProperty("updatedAt").GetString(), Is.EqualTo("2026-12-18T10:30:00Z"));
+        Assert.That(category.GetProperty("createdAt").GetString(), Is.EqualTo("2026-12-18T10:30:00Z"));
     }
 }

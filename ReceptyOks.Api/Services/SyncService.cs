@@ -8,6 +8,8 @@ namespace ReceptyOks.Api.Services;
 /// </summary>
 public class SyncService : ISyncService
 {
+    public static readonly TimeSpan SyncOverlap = TimeSpan.FromMinutes(5);
+
     private readonly RecipeDbContext _db;
     private readonly ISyncRepository _repository;
     private readonly ILogger<SyncService> _logger;
@@ -34,14 +36,15 @@ public class SyncService : ISyncService
         // Capture sync time after applying changes
         var syncTime = DateTime.UtcNow;
 
-        // Get server changes since last sync
+        // Get server changes since last sync, including the overlap window
+        var changedSince = GetChangedSince(lastSyncedAt);
         var response = new SyncResponse
         {
             SyncedAt = syncTime,
-            Categories = await _repository.GetCategoriesModifiedSinceAsync(lastSync).ConfigureAwait(false),
-            Ingredients = await _repository.GetIngredientsModifiedSinceAsync(lastSync).ConfigureAwait(false),
-            Recipes = await _repository.GetRecipesModifiedSinceAsync(lastSync).ConfigureAwait(false),
-            MealPlans = await _repository.GetMealPlansModifiedSinceAsync(lastSync).ConfigureAwait(false)
+            Categories = await _repository.GetCategoriesModifiedSinceAsync(changedSince).ConfigureAwait(false),
+            Ingredients = await _repository.GetIngredientsModifiedSinceAsync(changedSince).ConfigureAwait(false),
+            Recipes = await _repository.GetRecipesModifiedSinceAsync(changedSince).ConfigureAwait(false),
+            MealPlans = await _repository.GetMealPlansModifiedSinceAsync(changedSince).ConfigureAwait(false)
         };
 
         _logger.LogInformation(
@@ -434,6 +437,11 @@ public class SyncService : ISyncService
             });
         }
     }
+
+    internal static DateTime GetChangedSince(DateTime? lastSyncedAt) =>
+        lastSyncedAt is { } last && last - DateTime.MinValue > SyncOverlap
+            ? last - SyncOverlap
+            : DateTime.MinValue;
 
     private static List<T> DeduplicateById<T>(List<T> items) where T : IHasId, IHasUpdatedAt
     {
