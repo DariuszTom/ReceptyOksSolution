@@ -1,4 +1,3 @@
-@using ApexCharts
 @using AsyncAwaitBestPractices
 @using Microsoft.Extensions.Logging
 @using Microsoft.JSInterop
@@ -64,7 +63,6 @@
         ChartState.SignalChartReady();
     }
 
-    // OnChange is raised from MAUI threads, so marshal onto the renderer's dispatcher.
     private void OnStateChanged()
     {
         InvokeAsync(RefreshChartAsync)
@@ -74,21 +72,14 @@
     private async Task RefreshChartAsync()
     {
         var token = _disposeCts.Token;
-        if (token.IsCancellationRequested)
-        {
-            return;
-        }
+        if (token.IsCancellationRequested) return;
 
         StateHasChanged();
 
-        if (MemoryChart is null)
-        {
-            return;
-        }
+        if (MemoryChart is null) return;
 
         try
         {
-            // Give ApexCharts time to apply the new parameters before forcing a series update.
             await Task.Delay(ChartRenderDelay, token);
             await MemoryChart.RefreshChartAsync();
         }
@@ -105,7 +96,6 @@
     public void Dispose()
     {
         ChartState.OnChange -= OnStateChanged;
-        // Cancel only: a refresh still queued on the dispatcher may read the token afterwards.
         _disposeCts.Cancel();
         ChartState.PauseChart();
     }
