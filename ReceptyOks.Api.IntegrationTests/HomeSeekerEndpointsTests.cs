@@ -1,7 +1,6 @@
 ﻿using HomeSeeker.Models;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net;
-using System.Net.Http.Json;
 
 namespace ReceptyOks.Api.IntegrationTests;
 
@@ -247,8 +246,13 @@ public class HomeSeekerEndpointsTests
                 {
                     await repository.UpsertListingAsync(profile.Id, new ScrapedListing
                     {
-                        Portal = portal, ExternalId = id, Url = $"https://example.com/{id}", Title = id,
-                        Price = price, AreaSqm = area, PropertyType = type
+                        Portal = portal,
+                        ExternalId = id,
+                        Url = $"https://example.com/{id}",
+                        Title = id,
+                        Price = price,
+                        AreaSqm = area,
+                        PropertyType = type
                     });
                 }
                 if (km is { } distance)

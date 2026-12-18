@@ -1,9 +1,9 @@
-using System.Net;
-using System.Text;
 using Microsoft.Extensions.AI;
 using Moq;
 using Moq.Protected;
 using ReceptyOks.Shared.AI;
+using System.Net;
+using System.Text;
 
 namespace ReceptyOks_UnitTests;
 

@@ -5,7 +5,6 @@ using ReceptyOks.Data;
 using ReceptyOks.Services;
 using ReceptyOks.Shared.DTOs;
 using System.Net;
-using System.Net.Http.Json;
 
 namespace ReceptyOks_UnitTests.Services;
 

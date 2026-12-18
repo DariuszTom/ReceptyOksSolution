@@ -1,12 +1,12 @@
-using System.Net;
-using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using ReceptyOks.Models.HomeSeeker;
 using ReceptyOks.Services;
 using ReceptyOks.ViewModels;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using ServerModels = HomeSeeker.Models;
 
 namespace ReceptyOks_UnitTests.HomeSeeker;

@@ -1,6 +1,5 @@
 using ReceptyOks.Shared.Models;
 using System.Net;
-using System.Net.Http.Json;
 
 namespace ReceptyOks.Api.IntegrationTests;
 

@@ -1,9 +1,9 @@
-using System.Net;
 using HomeSeeker.Configuration;
 using HomeSeeker.Models;
 using HomeSeeker.Scrapers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using System.Net;
 
 namespace ReceptyOks_UnitTests.HomeSeeker;
 

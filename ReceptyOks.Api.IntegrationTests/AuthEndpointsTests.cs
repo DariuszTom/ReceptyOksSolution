@@ -1,10 +1,8 @@
 using HomeSeeker.Models;
 using Microsoft.IdentityModel.JsonWebTokens;
 using ReceptyOks.Api.Endpoints;
-using ReceptyOks.Api.Services;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text;
 
 namespace ReceptyOks.Api.IntegrationTests;

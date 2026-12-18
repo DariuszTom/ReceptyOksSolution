@@ -1,7 +1,7 @@
-using System.Diagnostics;
-using System.Net;
 using Polly;
 using ReceptyOks.Api.Extensions;
+using System.Diagnostics;
+using System.Net;
 
 namespace ReceptyOks_UnitTests.HomeSeeker;
 

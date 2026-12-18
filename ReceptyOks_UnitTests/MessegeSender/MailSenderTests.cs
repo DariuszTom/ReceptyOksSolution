@@ -1,10 +1,10 @@
+using AsyncAwaitBestPractices;
+using MailKit.Security;
+using SharedLibrary.Misc.MessegeSender;
 using System.Net;
 using System.Net.Sockets;
 using System.Security;
 using System.Text;
-using AsyncAwaitBestPractices;
-using MailKit.Security;
-using SharedLibrary.Misc.MessegeSender;
 
 namespace ReceptyOks_UnitTests.MessegeSender;
 

@@ -11,7 +11,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
 using ReceptyOks.Api.DbUtility;
-using ReceptyOks.Api.Extensions;
 using ReceptyOks.Api.Middleware;
 using ReceptyOks.Api.Services;
 using ReceptyOks.Shared;

@@ -579,7 +579,10 @@ public sealed class MarketScanServiceTests
         AddUpsert("new", price: 700_000, area: 100, isNew: true, location: "Kraków, Swoszowice");
         var history = Enumerable.Range(0, 4).Select(_ => new HouseListing
         {
-            Id = Guid.NewGuid(), Price = 900_000, AreaSqm = 100, Location = "Kraków, Swoszowice"
+            Id = Guid.NewGuid(),
+            Price = 900_000,
+            AreaSqm = 100,
+            Location = "Kraków, Swoszowice"
         }).ToList();
         // The current listing also comes back from the DB (already upserted) - must not be counted twice.
         history.Add(_upsertResults["new"].Listing);
@@ -612,7 +615,10 @@ public sealed class MarketScanServiceTests
         AddUpsert("new", price: 700_000, area: 100, isNew: true, location: "Kraków, Centrum");
         var history = Enumerable.Range(0, 5).Select(_ => new HouseListing
         {
-            Id = Guid.NewGuid(), Price = 2_000_000, AreaSqm = 100, Location = "Warszawa, Centrum"
+            Id = Guid.NewGuid(),
+            Price = 2_000_000,
+            AreaSqm = 100,
+            Location = "Warszawa, Centrum"
         }).ToList();
         history.Add(new HouseListing { Id = Guid.NewGuid(), Price = 900_000, AreaSqm = 100, Location = "kraków, Podgórze" });
 

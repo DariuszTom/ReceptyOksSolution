@@ -1,11 +1,11 @@
-using System.Net;
-using System.Text;
 using HomeSeeker.Configuration;
 using HomeSeeker.Models;
 using HomeSeeker.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using System.Net;
+using System.Text;
 
 namespace ReceptyOks_UnitTests.HomeSeeker;
 

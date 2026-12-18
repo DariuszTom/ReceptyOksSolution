@@ -1,9 +1,7 @@
 using HomeSeeker.Configuration;
 using HomeSeeker.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using ReceptyOks.Api.DbUtility;
 using ReceptyOks.Api.Middleware;
 
