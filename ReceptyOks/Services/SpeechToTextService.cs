@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace ReceptyOks.Services
 {
-    internal class SpeechToTextService : IDisposable
+    public class SpeechToTextService : IDisposable
     {
         private readonly ISpeechToText _speechToText;
         private bool disposedValue;
@@ -12,7 +12,7 @@ namespace ReceptyOks.Services
         internal event Action<string>? RecognitionUpdated;
         internal event Action<string>? RecognitionCompleted;
 
-        internal SpeechToTextService(ISpeechToText speechToText)
+        public SpeechToTextService(ISpeechToText speechToText)
         {
             _speechToText = speechToText ?? throw new ArgumentNullException(nameof(speechToText));
         }

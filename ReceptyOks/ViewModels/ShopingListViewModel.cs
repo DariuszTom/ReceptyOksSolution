@@ -63,12 +63,12 @@ public partial class ShopingListViewModel : ObservableObject
     [ObservableProperty]
     private IEnumerable<string> ingredientSuggestions = [];
 
-    public ShopingListViewModel(IShoppingListService shoppingListService, LocalDatabase database, ILogger<ShopingListViewModel> logger)
+    public ShopingListViewModel(IShoppingListService shoppingListService, LocalDatabase database, UserService userService, ILogger<ShopingListViewModel> logger)
     {
         _shoppingListService = shoppingListService;
         _database = database;
         _logger = logger;
-        _userService = UserService.Instance.Value;
+        _userService = userService;
         // Register to receive shopping items from other ViewModels
         WeakReferenceMessenger.Default.Register<AddShoppingItemsMessage>(this, async (r, m) =>
               {

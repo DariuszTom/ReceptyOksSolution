@@ -8,20 +8,21 @@ namespace ReceptyOks.Services;
 /// Builds the ReceptyOks assistant: Anthropic client via backend proxy, personalised system prompt
 /// and the app's tool groups (recipes, HomeSeeker, web).
 /// </summary>
-public sealed class ReceptyOksChatAgentFactory(AiChatClientFactory chatClientFactory, IAgentToolsRegistrar toolsRegistrar) : IChatAgentFactory
+public sealed class ReceptyOksChatAgentFactory(AiChatClientFactory chatClientFactory, IAgentToolsRegistrar toolsRegistrar, UserService userService) : IChatAgentFactory
 {
     private readonly AiChatClientFactory _chatClientFactory = chatClientFactory ?? throw new ArgumentNullException(nameof(chatClientFactory));
     private readonly IAgentToolsRegistrar _toolsRegistrar = toolsRegistrar ?? throw new ArgumentNullException(nameof(toolsRegistrar));
+    private readonly UserService _userService = userService ?? throw new ArgumentNullException(nameof(userService));
 
     public async Task<IChatAgent> CreateAgentAsync(CancellationToken cancellationToken = default)
     {
         var settings = new AnthropicSettings();
 
         string prompt = settings.SystemPrompt;
-        if (await UserService.Instance.Value.HasUserAsync())
+        if (await _userService.HasUserAsync())
         {
-            var user = await UserService.Instance.Value.GetUserAsync();
-            prompt = prompt.Replace("{UserName}", user.Name ?? "Nie podano");
+            var user = await _userService.GetUserAsync();
+            prompt = prompt.Replace("{UserName}", user?.Name ?? "Nie podano");
         }
 
         var agent = new AiAgent(_chatClientFactory.CreateChatClient(settings), prompt);

@@ -27,6 +27,8 @@ internal static class ApplicationServiceExtensions
         services.AddSingleton<LocalDatabase>();
         services.AddSingleton<ILocalDatabase>(sp => sp.GetRequiredService<LocalDatabase>());
 
+        services.AddSingleton<UserService>();
+
         // Blazor component services
         services.AddSingleton<InstructionsEditorState>();
         services.AddSingleton<HtmlViewerState>();
@@ -38,6 +40,8 @@ internal static class ApplicationServiceExtensions
         // Platform services
         services.AddSingleton<IBadge>(Badge.Default);
         services.AddSingleton<ISpeechToText>(SpeechToText.Default);
+       
+        services.AddTransient<SpeechToTextService>();
 
         // Background jobs
         services.AddSingleton(new CleanupOptions

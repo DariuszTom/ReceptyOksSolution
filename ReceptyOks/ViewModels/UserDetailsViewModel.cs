@@ -18,9 +18,9 @@ public partial class UserDetailsViewModel : ObservableObject
     [ObservableProperty]
     private bool isSaving;
 
-    public UserDetailsViewModel()
+    public UserDetailsViewModel(UserService userService)
     {
-        _userService = UserService.Instance.Value;
+        _userService = userService;
     }
 
     /// <summary>

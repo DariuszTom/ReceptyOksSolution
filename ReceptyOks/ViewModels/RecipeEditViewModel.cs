@@ -91,11 +91,11 @@ public partial class RecipeEditViewModel : ObservableObject, IDisposable
     // Explicit command for removing the image (design-time friendly)
     public ICommand RemoveImageCommand { get; }
 
-    public RecipeEditViewModel(LocalDatabase database, IOCRService ocrService, ISpeechToText speechToText)
+    public RecipeEditViewModel(LocalDatabase database, IOCRService ocrService, SpeechToTextService speechToTextService)
     {
         _database = database;
         _ocrService = ocrService;
-        _speechToTextService = new SpeechToTextService(speechToText);
+        _speechToTextService = speechToTextService;
         _speechToTextService.RecognitionUpdated += OnRecognitionUpdated;
         _speechToTextService.RecognitionCompleted += OnRecognitionCompleted;
 

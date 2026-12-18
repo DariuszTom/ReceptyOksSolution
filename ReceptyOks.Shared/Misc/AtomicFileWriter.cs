@@ -14,7 +14,7 @@ namespace ReceptyOks.Shared.Misc
     {
         private const string TempFileSuffix = ".tmp";
         private const int ErrorAlreadyExists = unchecked((int)0x800700B7);
-        private const int Unbuffered = 1; 
+        private const int Unbuffered = 1;
 
         public void WriteAllText(string path, string contents, Encoding encoding)
         {
@@ -23,24 +23,24 @@ namespace ReceptyOks.Shared.Misc
 
         public void WriteAllBytes(string path, byte[] bytes)
         {
-            string tempPath = path + TempFileSuffix;
-            FileStream stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            ValidateArguments(path, bytes);
+            string tempPath = CreateTempPath(path);
 
             try
             {
-                using (stream)
+                using (FileStream stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     stream.Write(bytes, 0, bytes.Length);
                     stream.Flush(true);
                 }
+
+                MoveIntoPlace(tempPath, path);
             }
             catch
             {
                 TryDelete(tempPath);
                 throw;
             }
-
-            MoveIntoPlace(tempPath, path);
         }
 
         public Task WriteAllTextAsync(string path, string contents, Encoding encoding, CancellationToken cancellationToken)
@@ -50,30 +50,46 @@ namespace ReceptyOks.Shared.Misc
 
         public async Task WriteAllBytesAsync(string path, byte[] bytes, CancellationToken cancellationToken)
         {
-            string tempPath = path + TempFileSuffix;
-            FileStream stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, Unbuffered, FileOptions.Asynchronous);
+            ValidateArguments(path, bytes);
+            string tempPath = CreateTempPath(path);
 
             try
             {
-                using (stream)
+                using (FileStream stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, Unbuffered, FileOptions.Asynchronous))
                 {
                     await stream.WriteAsync(bytes, 0, bytes.Length, cancellationToken).ConfigureAwait(false);
                     stream.Flush(true);
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
+                MoveIntoPlace(tempPath, path);
             }
             catch
             {
                 TryDelete(tempPath);
                 throw;
             }
+        }
 
-            MoveIntoPlace(tempPath, path);
+        private static void ValidateArguments(string path, byte[] bytes)
+        {
+            if (path == null) throw new ArgumentNullException(nameof(path));
+            if (path.Length == 0) throw new ArgumentException("Path cannot be empty.", nameof(path));
+            if (bytes == null) throw new ArgumentNullException(nameof(bytes));
+        }
+
+
+        private static string CreateTempPath(string path)
+        {
+            string directory = Path.GetDirectoryName(path) ?? string.Empty;
+            return Path.Combine(directory, $"{Path.GetFileName(path)}.{Guid.NewGuid():N}{TempFileSuffix}");
         }
 
         private static byte[] Encode(string contents, Encoding encoding)
         {
+            // Same contract as File.WriteAllText: a null encoding is an error, not a silent default.
+            if (encoding == null) throw new ArgumentNullException(nameof(encoding));
+
             // File.WriteAllText treats null contents as empty text and still writes the preamble.
             string text = contents ?? string.Empty;
             byte[] preamble = encoding.GetPreamble();

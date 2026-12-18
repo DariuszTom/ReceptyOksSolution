@@ -13,11 +13,11 @@
 - Target .NET 11 / C# latest; use file-scoped namespaces, nullable reference types, primary constructors where it improves readability.
 - Prefer NuGet packages over custom implementations.
 - Use async/await end-to-end; don't use `.Result`/`.Wait()`. Use `SafeFireAndForget` (AsyncAwaitBestPractices) for fire-and-forget.
-- Register services through DI extension methods (e.g., in `Configuration/`), not with `new` inside view models.
 - Log through `ILogger<T>` (Serilog backend); never log secrets or tokens.
 - Prefer `System.Text.Json` for new code; use Newtonsoft only where it's already used.
 - User-facing text is in Polish; code identifiers are in English, except for existing domain names.
-- Never commit to git wihtout user approval make changes in head
+- Never commit to git without user approval; make changes in head.
+- Do not add comments in code unless they are necessary to clarify non-obvious intent, constraints, or behavior.
 
 ## .NET MAUI
 - Use only .NET MAUI APIs and patterns, never Xamarin.Forms ones. Don't add new usages of `Microsoft.Maui.Controls.Compatibility`.

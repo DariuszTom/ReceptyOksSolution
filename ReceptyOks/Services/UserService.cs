@@ -2,14 +2,13 @@
 
 namespace ReceptyOks.Services;
 
-internal class UserService
+/// <summary>
+/// Registered as a singleton: the in-memory user cache must be shared by all consumers.
+/// </summary>
+public sealed class UserService
 {
     private const string UserStorageKey = "user_data";
     private User? _cachedUser;
-
-    public static readonly Lazy<UserService> Instance = new(() => new UserService(), LazyThreadSafetyMode.ExecutionAndPublication);
-
-    private UserService() { }
 
     /// <summary>
     /// Retrieves the user from cache or SecureStorage.
