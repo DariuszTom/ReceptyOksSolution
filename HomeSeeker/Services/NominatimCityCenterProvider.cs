@@ -1,10 +1,10 @@
-using System.Collections.Concurrent;
-using System.Globalization;
-using System.Text.Json;
 using HomeSeeker.Abstractions;
 using HomeSeeker.Models;
 using Microsoft.Extensions.Logging;
 using ReceptyOks.Shared.Misc;
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.Json;
 
 namespace HomeSeeker.Services;
 

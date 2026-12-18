@@ -74,15 +74,15 @@ public sealed class ListingGroups
         {
             var (cy, cx) = Cell(item.Point);
             for (var dy = -1; dy <= 1; dy++)
-            for (var dx = -1; dx <= 1; dx++)
-            {
-                if (!cells.TryGetValue((cy + dy, cx + dx), out var neighbours)) continue;
-                foreach (var other in neighbours)
+                for (var dx = -1; dx <= 1; dx++)
                 {
-                    if (IsSameOffer(item.Listing, item.Point, other.Listing, other.Point))
-                        Union(roots, index[item.Listing.Id], index[other.Listing.Id]);
+                    if (!cells.TryGetValue((cy + dy, cx + dx), out var neighbours)) continue;
+                    foreach (var other in neighbours)
+                    {
+                        if (IsSameOffer(item.Listing, item.Point, other.Listing, other.Point))
+                            Union(roots, index[item.Listing.Id], index[other.Listing.Id]);
+                    }
                 }
-            }
 
             if (!cells.TryGetValue((cy, cx), out var own))
                 cells[(cy, cx)] = own = [];

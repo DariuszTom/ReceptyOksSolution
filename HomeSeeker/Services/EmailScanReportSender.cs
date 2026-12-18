@@ -1,13 +1,12 @@
-using System.Security;
-using System.Text;
 using HomeSeeker.Abstractions;
 using HomeSeeker.Configuration;
 using HomeSeeker.Models;
 using MailKit.Net.Smtp;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using SharedLibrary.Misc.MessegeSender;
 using ReceptyOks.Shared.Misc;
+using SharedLibrary.Misc.MessegeSender;
+using System.Text;
 
 namespace HomeSeeker.Services;
 

@@ -3,7 +3,6 @@ using Polly.Retry;
 using ReceptyOks.Misc;
 using ReceptyOks.Shared;
 using ReceptyOks.Shared.DTOs;
-using System.Net.Http.Json;
 
 namespace ReceptyOks.Services;
 

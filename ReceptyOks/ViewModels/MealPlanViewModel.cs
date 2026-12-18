@@ -1,4 +1,3 @@
-using AsyncAwaitBestPractices;
 using CommunityToolkit.Maui;
 using CommunityToolkit.Maui.Extensions;
 using Microsoft.Maui.Controls.Shapes;

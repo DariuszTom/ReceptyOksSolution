@@ -1,8 +1,7 @@
 ﻿using AsyncAwaitBestPractices;
 using ReceptyOks.Helpers;
-using ReceptyOks.Shared.Misc;
 using ReceptyOks.Services;
-using Microsoft.Maui.ApplicationModel;
+using ReceptyOks.Shared.Misc;
 
 namespace ReceptyOks.ViewModels;
 
@@ -103,7 +102,7 @@ public partial class IngredientsCalculationViewModel(ILocalDatabase database) : 
     }
 
     [RelayCommand]
-    private  void CalculateScaledIngredients()
+    private void CalculateScaledIngredients()
     {
         if (Ingredients.Count == 0)
             return;

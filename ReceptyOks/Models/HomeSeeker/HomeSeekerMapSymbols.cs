@@ -1,7 +1,7 @@
 using Mapsui.Styles;
 using ReceptyOks.Models.HomeSeeker;
-using Color = Mapsui.Styles.Color;
 using Brush = Mapsui.Styles.Brush;
+using Color = Mapsui.Styles.Color;
 using Image = Mapsui.Styles.Image;
 
 namespace ReceptyOks.Views;

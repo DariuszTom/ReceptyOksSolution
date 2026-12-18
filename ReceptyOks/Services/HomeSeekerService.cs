@@ -2,7 +2,6 @@ using ReceptyOks.Models.HomeSeeker;
 using ReceptyOks.Shared;
 using System.Globalization;
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace ReceptyOks.Services;

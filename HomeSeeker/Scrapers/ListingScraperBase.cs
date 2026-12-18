@@ -1,10 +1,10 @@
-using System.Net;
 using HomeSeeker.Abstractions;
 using HomeSeeker.Configuration;
 using HomeSeeker.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ReceptyOks.Shared.Misc;
+using System.Net;
 
 namespace HomeSeeker.Scrapers;
 

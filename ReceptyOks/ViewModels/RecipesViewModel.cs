@@ -112,7 +112,7 @@ public partial class RecipesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ClearSearch()=> SearchQuery = string.Empty;
+    private void ClearSearch() => SearchQuery = string.Empty;
 
     partial void OnSearchQueryChanged(string value) => LoadRecipesCommand.Execute(null);
 }

@@ -1,11 +1,11 @@
-using System.Globalization;
-using System.Text;
-using System.Text.Json;
 using HomeSeeker.Configuration;
 using HomeSeeker.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ReceptyOks.Shared.Misc;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using static HomeSeeker.Scrapers.ScraperHelper;
 
 namespace HomeSeeker.Scrapers;

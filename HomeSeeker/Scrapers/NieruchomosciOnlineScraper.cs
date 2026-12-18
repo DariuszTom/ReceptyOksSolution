@@ -1,11 +1,11 @@
+using HomeSeeker.Configuration;
+using HomeSeeker.Models;
+using HtmlAgilityPack;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using HtmlAgilityPack;
-using HomeSeeker.Configuration;
-using HomeSeeker.Models;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using static HomeSeeker.Scrapers.ScraperHelper;
 
 namespace HomeSeeker.Scrapers;

@@ -1,4 +1,3 @@
-using ReceptyOks.Shared.Models;
 using SQLite;
 
 namespace ReceptyOks.Data;
