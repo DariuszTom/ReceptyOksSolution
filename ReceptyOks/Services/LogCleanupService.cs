@@ -10,16 +10,20 @@ namespace ReceptyOks.Services;
 public sealed class LogCleanupService(
     ILocalDatabase database,
     CleanupOptions options,
-    ILogger<LogCleanupService> logger) : BackgroundService
+    ILogger<LogCleanupService> logger,
+    TimeProvider? timeProvider = null) : BackgroundService
 {
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Created before the startup delay so the interval schedule is fixed when the service starts.
+        using PeriodicTimer timer = new(options.Interval, _time);
+
         // Let the app finish loading before running non-critical cleanup.
-        await Task.Delay(options.StartupDelay, stoppingToken).ConfigureAwait(false);
+        await Task.Delay(options.StartupDelay, _time, stoppingToken).ConfigureAwait(false);
 
         await CleanupAsync().ConfigureAwait(false);
-
-        using PeriodicTimer timer = new(options.Interval);
 
         try
         {

@@ -43,6 +43,14 @@
     <Color x:Key="Gray900">#212121</Color>
     <Color x:Key="Gray950">#141414</Color>
 
+    <!-- Semi-transparent white (#AARRGGBB) for text on gradient backgrounds -->
+    <Color x:Key="WhiteAlpha80">#CCFFFFFF</Color>
+    <Color x:Key="WhiteAlpha50">#80FFFFFF</Color>
+    <Color x:Key="WhiteAlpha38">#60FFFFFF</Color>
+
+    <Color x:Key="ErrorColor">#FF6B6B</Color>
+    <Color x:Key="ErrorBackgroundColor">#30FF6B6B</Color>
+
     <!-- Solid Brushes -->
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}"/>
     <SolidColorBrush x:Key="SecondaryBrush" Color="{StaticResource Secondary}"/>

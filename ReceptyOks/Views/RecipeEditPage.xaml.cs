@@ -11,6 +11,8 @@ public partial class RecipeEditPage : ContentPage
     private readonly InstructionsEditorState _editorState;
     private string _currentContent = string.Empty;
     private bool _isBlazorInitialized;
+    private bool _isSubscribed;
+    private bool _isDisposed;
 
     public RecipeEditPage(RecipeEditViewModel viewModel, InstructionsEditorState editorState)
     {
@@ -21,15 +23,42 @@ public partial class RecipeEditPage : ContentPage
 
         // Set up Blazor component parameters
         SetupBlazorEditorParameters();
+    }
 
-        // Subscribe to ViewModel property changes to update Blazor component
+    private void Subscribe()
+    {
+        if (_isSubscribed)
+        {
+            return;
+        }
+
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-
-        // Subscribe to state changes coming from the Blazor editor
         _editorState.ContentChanged += OnEditorStateContentChanged;
 
-        // Subscribe to app theme changes
-        Application.Current!.RequestedThemeChanged += OnRequestedThemeChanged;
+        if (Application.Current is not null)
+        {
+            Application.Current.RequestedThemeChanged += OnRequestedThemeChanged;
+        }
+
+        _isSubscribed = true;
+    }
+
+    private void Unsubscribe()
+    {
+        if (!_isSubscribed)
+        {
+            return;
+        }
+
+        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _editorState.ContentChanged -= OnEditorStateContentChanged;
+
+        if (Application.Current is not null)
+        {
+            Application.Current.RequestedThemeChanged -= OnRequestedThemeChanged;
+        }
+
+        _isSubscribed = false;
     }
 
     private bool IsDarkTheme => Application.Current?.RequestedTheme == AppTheme.Dark;
@@ -128,6 +157,8 @@ public partial class RecipeEditPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        Subscribe();
+
         if (BindingContext is RecipeEditViewModel vm)
         {
             await vm.InitializeCommand.ExecuteAsync(null);
@@ -147,17 +178,27 @@ public partial class RecipeEditPage : ContentPage
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
-        _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        _editorState.ContentChanged -= OnEditorStateContentChanged;
-        _isBlazorInitialized = false;
+        Unsubscribe();
+    }
 
-        if (Application.Current is not null)
+    protected override void OnNavigatedFrom(NavigatedFromEventArgs args)
+    {
+        base.OnNavigatedFrom(args);
+
+        // OnDisappearing also fires when another page is pushed on top or a modal opens;
+        // only dispose once this page has actually left the navigation stacks.
+        if (_isDisposed || IsInNavigationStack())
         {
-            Application.Current.RequestedThemeChanged -= OnRequestedThemeChanged;
+            return;
         }
 
+        Unsubscribe();
         _viewModel.Dispose();
+        _isDisposed = true;
     }
+
+    private bool IsInNavigationStack() =>
+        Navigation.NavigationStack.Contains(this) || Navigation.ModalStack.Contains(this);
 
     /// <summary>
     /// Metoda publiczna do pobierania HTML przed zapisem - wywo\u0142ywana z ViewModelu

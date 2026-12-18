@@ -16,9 +16,10 @@ public class MemoryChartState : BlazorContentState
     {
         get
         {
+            // Return a snapshot: the live list is mutated from other threads.
             lock (_dataLock)
             {
-                return _memoryData.AsReadOnly();
+                return [.. _memoryData];
             }
         }
     }

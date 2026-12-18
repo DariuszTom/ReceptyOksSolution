@@ -414,5 +414,17 @@ public class MemoryChartStateTests
         Assert.That(memoryData, Is.Not.InstanceOf<List<MemoryChartState.MemoryDataPoint>>());
     }
 
+    [Test]
+    public void MemoryData_DataAddedAfterRead_ReturnedSnapshotIsUnchanged()
+    {
+        _chartState.AddDataPoint(DateTime.Now, 100m);
+        var snapshot = _chartState.MemoryData;
+
+        _chartState.AddDataPoint(DateTime.Now, 200m);
+
+        Assert.That(snapshot, Has.Count.EqualTo(1));
+        Assert.That(_chartState.MemoryData, Has.Count.EqualTo(2));
+    }
+
     #endregion
 }

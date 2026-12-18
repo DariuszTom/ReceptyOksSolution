@@ -1,6 +1,10 @@
 @using ApexCharts
+@using AsyncAwaitBestPractices
+@using Microsoft.Extensions.Logging
+@using Microsoft.JSInterop
 @using ReceptyOks.BlazorComponents.Services
 @inject MemoryChartState ChartState
+@inject ILogger<MemoryChartPage> Logger
 @implements IDisposable
 
 <div class="memory-page-container">
@@ -40,6 +44,9 @@
 </style>
 
 @code {
+    private static readonly TimeSpan ChartRenderDelay = TimeSpan.FromMilliseconds(100);
+
+    private readonly CancellationTokenSource _disposeCts = new();
     private MemoryCharts? MemoryChart;
 
     private List<MemoryCharts.MemoryDataPoint> MemoryData =>
@@ -57,24 +64,49 @@
         ChartState.SignalChartReady();
     }
 
-    private async void OnStateChanged()
+    // OnChange is raised from MAUI threads, so marshal onto the renderer's dispatcher.
+    private void OnStateChanged()
     {
-        await InvokeAsync(async () =>
-        {
-            StateHasChanged();
+        InvokeAsync(RefreshChartAsync)
+            .SafeFireAndForget(ex => Logger.LogError(ex, "Odświeżenie wykresu pamięci nie powiodło się"));
+    }
 
-            // Force chart refresh after state change
-            if (MemoryChart != null)
-            {
-                await Task.Delay(100);
-                await MemoryChart.RefreshChartAsync();
-            }
-        });
+    private async Task RefreshChartAsync()
+    {
+        var token = _disposeCts.Token;
+        if (token.IsCancellationRequested)
+        {
+            return;
+        }
+
+        StateHasChanged();
+
+        if (MemoryChart is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // Give ApexCharts time to apply the new parameters before forcing a series update.
+            await Task.Delay(ChartRenderDelay, token);
+            await MemoryChart.RefreshChartAsync();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // Component was disposed while waiting.
+        }
+        catch (JSDisconnectedException)
+        {
+            // WebView was torn down; nothing left to refresh.
+        }
     }
 
     public void Dispose()
     {
         ChartState.OnChange -= OnStateChanged;
+        // Cancel only: a refresh still queued on the dispatcher may read the token afterwards.
+        _disposeCts.Cancel();
         ChartState.PauseChart();
     }
 }

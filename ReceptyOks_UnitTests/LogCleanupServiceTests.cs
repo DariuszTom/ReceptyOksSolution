@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 using ReceptyOks.Data;
 using ReceptyOks.Services;
@@ -9,69 +10,112 @@ namespace ReceptyOks_UnitTests;
 [TestFixture]
 public class LogCleanupServiceTests
 {
+    private static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
+
+    // Safety net only: tests advance the fake clock and wait for a signal, never for real time.
+    private static readonly TimeSpan SignalTimeout = TimeSpan.FromSeconds(10);
+
     private Mock<ILocalDatabase> _db = null!;
     private Mock<ILogger<LogCleanupService>> _logger = null!;
+    private TimerTrackingTimeProvider _time = null!;
+    private SemaphoreSlim _cleanupCalls = null!;
 
     [SetUp]
     public void SetUp()
     {
         _db = new Mock<ILocalDatabase>();
         _logger = new Mock<ILogger<LogCleanupService>>();
+        _time = new TimerTrackingTimeProvider();
+        _cleanupCalls = new SemaphoreSlim(0);
     }
 
-    private LogCleanupService CreateService(TimeSpan? interval = null) => new(
+    [TearDown]
+    public void TearDown()
+    {
+        _cleanupCalls.Dispose();
+        _time.Dispose();
+    }
+
+    // ExecuteAsync runs in the background, so wait until it has created the periodic timer
+    // and the startup-delay timer; advancing the clock before that would be lost.
+    private async Task StartAsync(LogCleanupService service)
+    {
+        await service.StartAsync(CancellationToken.None);
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.That(await _time.TimersCreated.WaitAsync(SignalTimeout), Is.True, "timer was not created");
+        }
+    }
+
+    private LogCleanupService CreateService() => new(
         _db.Object,
         new CleanupOptions
         {
-            StartupDelay = TimeSpan.FromMilliseconds(10),
-            Interval = interval ?? TimeSpan.FromHours(1),
+            StartupDelay = StartupDelay,
+            Interval = Interval,
             MaxAge = TimeSpan.FromDays(3)
         },
-        _logger.Object);
+        _logger.Object,
+        _time);
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        for (int i = 0; i < 200 && !condition(); i++)
-            await Task.Delay(25);
-    }
+    private Task WaitForCleanupAsync() => _cleanupCalls.WaitAsync(SignalTimeout).ContinueWith(
+        t => Assert.That(t.Result, Is.True, "cleanup was not invoked"), TaskScheduler.Default);
 
     [Test]
-    public async Task RunsCleanupAfterStartupDelay_WithConfiguredMaxAgeDays()
+    public async Task ExecuteAsync_StartupDelayElapsed_RunsCleanupWithConfiguredMaxAgeDays()
     {
-        _db.Setup(d => d.ClearOldLogsAsync(It.IsAny<int>())).ReturnsAsync(0);
+        _db.Setup(d => d.ClearOldLogsAsync(It.IsAny<int>())).ReturnsAsync(0).Callback(() => _cleanupCalls.Release());
         var service = CreateService();
 
-        await service.StartAsync(CancellationToken.None);
-        await WaitUntilAsync(() => _db.Invocations.Count > 0);
+        await StartAsync(service);
+        _time.Advance(StartupDelay - TimeSpan.FromSeconds(1));
+        _db.Verify(d => d.ClearOldLogsAsync(It.IsAny<int>()), Times.Never);
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await WaitForCleanupAsync();
         await service.StopAsync(CancellationToken.None);
 
         _db.Verify(d => d.ClearOldLogsAsync(3), Times.Once);
     }
 
     [Test]
-    public async Task RunsCleanupRepeatedly_OnInterval()
+    public async Task ExecuteAsync_IntervalElapsed_RunsCleanupAgain()
     {
-        _db.Setup(d => d.ClearOldLogsAsync(It.IsAny<int>())).ReturnsAsync(0);
-        var service = CreateService(TimeSpan.FromMilliseconds(30));
+        _db.Setup(d => d.ClearOldLogsAsync(It.IsAny<int>())).ReturnsAsync(0).Callback(() => _cleanupCalls.Release());
+        var service = CreateService();
 
-        await service.StartAsync(CancellationToken.None);
-        await WaitUntilAsync(() => _db.Invocations.Count >= 3);
+        await StartAsync(service);
+        _time.Advance(StartupDelay);
+        await WaitForCleanupAsync();
+
+        _time.Advance(Interval - StartupDelay);
+        await WaitForCleanupAsync();
+
+        _time.Advance(Interval);
+        await WaitForCleanupAsync();
         await service.StopAsync(CancellationToken.None);
 
-        Assert.That(_db.Invocations.Count, Is.GreaterThanOrEqualTo(3));
+        _db.Verify(d => d.ClearOldLogsAsync(3), Times.Exactly(3));
     }
 
     [Test]
-    public async Task DatabaseFailure_IsLogged_AndDoesNotStopService()
+    public async Task ExecuteAsync_DatabaseFailure_IsLoggedAndServiceKeepsRunning()
     {
-        _db.Setup(d => d.ClearOldLogsAsync(It.IsAny<int>())).ThrowsAsync(new InvalidOperationException("boom"));
-        var service = CreateService(TimeSpan.FromMilliseconds(30));
+        _db.Setup(d => d.ClearOldLogsAsync(It.IsAny<int>()))
+            .Callback(() => _cleanupCalls.Release())
+            .ThrowsAsync(new InvalidOperationException("boom"));
+        var service = CreateService();
 
-        await service.StartAsync(CancellationToken.None);
-        await WaitUntilAsync(() => _db.Invocations.Count >= 2);
+        await StartAsync(service);
+        _time.Advance(StartupDelay);
+        await WaitForCleanupAsync();
+
+        _time.Advance(Interval - StartupDelay);
+        await WaitForCleanupAsync();
         await service.StopAsync(CancellationToken.None);
 
-        Assert.That(_db.Invocations.Count, Is.GreaterThanOrEqualTo(2));
+        _db.Verify(d => d.ClearOldLogsAsync(It.IsAny<int>()), Times.Exactly(2));
         _logger.Verify(l => l.Log(
             LogLevel.Error,
             It.IsAny<EventId>(),
@@ -81,16 +125,29 @@ public class LogCleanupServiceTests
     }
 
     [Test]
-    public async Task StoppedBeforeStartupDelay_DoesNotCleanup()
+    public async Task StopAsync_BeforeStartupDelay_DoesNotCleanup()
     {
-        var service = new LogCleanupService(
-            _db.Object,
-            new CleanupOptions { StartupDelay = TimeSpan.FromSeconds(30) },
-            _logger.Object);
+        var service = CreateService();
 
-        await service.StartAsync(CancellationToken.None);
+        await StartAsync(service);
+        _time.Advance(StartupDelay - TimeSpan.FromSeconds(1));
         await service.StopAsync(CancellationToken.None);
+        _time.Advance(Interval);
 
         _db.Verify(d => d.ClearOldLogsAsync(It.IsAny<int>()), Times.Never);
+    }
+
+    private sealed class TimerTrackingTimeProvider : FakeTimeProvider, IDisposable
+    {
+        public SemaphoreSlim TimersCreated { get; } = new(0);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            TimersCreated.Release();
+            return timer;
+        }
+
+        public void Dispose() => TimersCreated.Dispose();
     }
 }

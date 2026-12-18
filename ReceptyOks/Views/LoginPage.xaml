@@ -35,7 +35,7 @@
                     WidthRequest="180"
                     HorizontalOptions="Center">
                 <Border.Shadow>
-                    <Shadow Brush="#00000040" Offset="0,8" Radius="16" Opacity="0.3"/>
+                    <Shadow Brush="{StaticResource BlackBrush}" Offset="0,8" Radius="16" Opacity="0.3"/>
                 </Border.Shadow>
                 <Image Source="iconslock.gif"
                        Aspect="AspectFit"
@@ -54,7 +54,7 @@
 
             <Label Text="Wprowadź sekret, aby kontynuować"
                    FontSize="16"
-                   TextColor="#FFFFFFCC"
+                   TextColor="{StaticResource WhiteAlpha80}"
                    HorizontalOptions="Center"/>
         </VerticalStackLayout>
 
@@ -70,7 +70,7 @@
                     BackgroundColor="WhiteSmoke"
                     Padding="20">
                 <Border.Shadow>
-                    <Shadow Brush="#00000030" Offset="0,4" Radius="12" Opacity="0.2"/>
+                    <Shadow Brush="{StaticResource BlackBrush}" Offset="0,4" Radius="12" Opacity="0.2"/>
                 </Border.Shadow>
 
                 <VerticalStackLayout Spacing="15">
@@ -99,7 +99,7 @@
                     <!-- Komunikat błędu -->
                     <Border StrokeShape="RoundRectangle 8"
                             StrokeThickness="0"
-                            BackgroundColor="#FF6B6B30"
+                            BackgroundColor="{StaticResource ErrorBackgroundColor}"
                             Padding="12,8"
                             IsVisible="{Binding HasError}">
                         <HorizontalStackLayout Spacing="8" HorizontalOptions="Center">
@@ -107,12 +107,12 @@
                                 <Image.Source>
                                     <FontImageSource Glyph="{x:Static icons:MaterialOutlined.Error}"
                                                      FontFamily="MaterialSymbolsOutlined"
-                                                     Color="#FF6B6B"
+                                                     Color="{StaticResource ErrorColor}"
                                                      Size="18"/>
                                 </Image.Source>
                             </Image>
                             <Label Text="{Binding ErrorMessage}"
-                                   TextColor="#FF6B6B"
+                                   TextColor="{StaticResource ErrorColor}"
                                    FontSize="14"
                                    VerticalOptions="Center"/>
                         </HorizontalStackLayout>
@@ -131,7 +131,7 @@
                     CornerRadius="28"
                     IsEnabled="{Binding IsBusy, Converter={toolkit:InvertedBoolConverter}}">
                 <Button.Shadow>
-                    <Shadow Brush="#00000050" Offset="0,4" Radius="8" Opacity="0.4"/>
+                    <Shadow Brush="{StaticResource BlackBrush}" Offset="0,4" Radius="8" Opacity="0.4"/>
                 </Button.Shadow>
                 <Button.ImageSource>
                     <FontImageSource Glyph="{x:Static icons:MaterialOutlined.Login}"
@@ -169,19 +169,19 @@
   <Image.Source>
           <FontImageSource Glyph="{x:Static icons:MaterialOutlined.Restaurant}"
      FontFamily="MaterialSymbolsOutlined"
-       Color="#FFFFFF80"
+       Color="{StaticResource WhiteAlpha50}"
           Size="24"/>
                   </Image.Source>
            </Image>
          <Label Text="ReceptyOks"
         FontSize="18"
    FontAttributes="Bold"
-    TextColor="#FFFFFF80"
+    TextColor="{StaticResource WhiteAlpha50}"
              VerticalOptions="Center"/>
   </HorizontalStackLayout>
             <Label Text="{x:Static services:VersionInfo.FormattedVersion}"
    FontSize="12"
-           TextColor="#FFFFFF60"
+           TextColor="{StaticResource WhiteAlpha38}"
          HorizontalOptions="Center"/>
         </VerticalStackLayout>
 
