@@ -1,12 +1,8 @@
 namespace ReceptyOks.Shared.Misc;
 
-/// <summary>
-/// Single source of User-Agent values for the solution: <see cref="App"/> for public APIs that require
-/// an honest client identification, and random browser User-Agents for fetching regular web pages.
-/// </summary>
 public static class UserAgentBuilder
 {
-    /// <summary>Honest app identification for public APIs (Nominatim usage policy, OSM tiles, etc.).</summary>
+    /// <summary>App identification for public APIs (Nominatim usage policy, OSM tiles, etc.).</summary>
     public const string App = "ReceptyOks/1.0 (+https://github.com/DariuszTom/ReceptyOksSolution)";
 
     private static readonly string[] UserAgents =
@@ -23,13 +19,8 @@ public static class UserAgentBuilder
         "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:144.0) Gecko/20100101 Firefox/144.0",
     ];
 
-    /// <summary>All User-Agents the builder can return.</summary>
-    public static IReadOnlyList<string> All => UserAgents;
-
-    /// <summary>Returns a random User-Agent from <see cref="All"/>.</summary>
     public static string Next() => UserAgents[Random.Shared.Next(UserAgents.Length)];
 
-    /// <summary>Returns a random User-Agent different from <paramref name="previous"/>.</summary>
     public static string Next(string? previous)
     {
         string next;
