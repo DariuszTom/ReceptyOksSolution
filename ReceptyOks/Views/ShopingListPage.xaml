@@ -153,15 +153,28 @@
                                             Opacity="0.08"/>
                                 </Border.Shadow>
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                    <!-- Checkbox - use OneWay binding to prevent local changes -->
-                                    <material:CheckBox Grid.Column="0"
-                                                       IsChecked="{Binding IsBought, Mode=OneWay}"
-                                                       VerticalOptions="Center"
-                                                       CheckChanged="OnItemCheckChanged"/>
+                                    <!-- Checkbox is display-only: setting IsChecked locally would drop the OneWay binding,
+                                         so taps are routed to the command and the state comes back from the server. -->
+                                    <Grid Grid.Column="0" VerticalOptions="Center">
+                                        <Grid.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ShopingListViewModel}}, Path=ToggleBoughtCommand}"
+                                                                  CommandParameter="{Binding .}"/>
+                                        </Grid.GestureRecognizers>
+                                        <material:CheckBox IsChecked="{Binding IsBought, Mode=OneWay}"
+                                                           InputTransparent="True"
+                                                           VerticalOptions="Center"/>
+                                    </Grid>
 
                                     <!-- Item details -->
-                                    <VerticalStackLayout Grid.Column="1"
-                                                         VerticalOptions="Center"
+                                    <Grid Grid.Column="1">
+                                    <!-- Invisible sizer: reserves name + "Kupiono" line height so the row doesn't grow when toggled -->
+                                    <VerticalStackLayout Spacing="2"
+                                                         Opacity="0"
+                                                         InputTransparent="True">
+                                        <Label Text=" " FontSize="16"/>
+                                        <Label Text=" " FontSize="11"/>
+                                    </VerticalStackLayout>
+                                    <VerticalStackLayout VerticalOptions="Center"
                                                          Spacing="2">
                                         <!-- Name and quantity on one line -->
                                         <HorizontalStackLayout Spacing="8">
@@ -185,7 +198,7 @@
                                                IsVisible="{Binding Note, Converter={StaticResource IsNotNullConverter}}"
                                                LineBreakMode="TailTruncation"/>
                                         <HorizontalStackLayout Spacing="4"
-                                                               IsVisible="{Binding BoughtAt, Converter={StaticResource IsNotNullConverter}}">
+                                                               IsVisible="{Binding IsBought}">
                                             <Label Text="{Binding BoughtAt, StringFormat='Kupiono: UTC {0:dd.MM.yyyy HH:mm}'}"
                                                    FontSize="11"
                                                    TextColor="{StaticResource GreenColor}"/>
@@ -195,6 +208,7 @@
                                                    IsVisible="{Binding BoughtBy, Converter={StaticResource IsNotNullConverter}}"/>
                                         </HorizontalStackLayout>
                                     </VerticalStackLayout>
+                                    </Grid>
 
                                     <!-- Bought indicator -->
                                     <Image Grid.Column="2"
