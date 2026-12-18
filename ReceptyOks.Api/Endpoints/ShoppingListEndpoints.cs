@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using ReceptyOks.Shared;
 
 namespace ReceptyOks.Api.Endpoints;
@@ -9,6 +10,11 @@ namespace ReceptyOks.Api.Endpoints;
 /// </summary>
 public static class ShoppingListEndpoints
 {
+    /// <summary>Maximum number of items accepted by a single bulk request.</summary>
+    public const int MaxBulkItems = 500;
+
+    private const long MaxBulkRequestBytes = 1_000_000;
+
     public static void MapShoppingListEndpoints(this WebApplication app)
     {
         var group = app.MapGroup(ApiRoutes.ShoppingList.Base)
@@ -16,7 +22,7 @@ public static class ShoppingListEndpoints
             .RequireRateLimiting("fixed");
 
         // GET - entire shopping list (active items)
-        group.MapGet("/", async (RecipeDbContext db, bool? includeBought) =>
+        group.MapGet("/", async (RecipeDbContext db, bool? includeBought, CancellationToken ct) =>
         {
             var query = db.ShoppingListItems
                 .AsNoTracking()
@@ -29,7 +35,7 @@ public static class ShoppingListEndpoints
 
             var items = await query
                 .OrderByDescending(s => s.CreatedAt)
-                .ToListAsync().ConfigureAwait(false);
+                .ToListAsync(ct).ConfigureAwait(false);
 
             return Results.Ok(items);
         })
@@ -37,11 +43,11 @@ public static class ShoppingListEndpoints
         .WithName("GetShoppingList");
 
         // GET - single item
-        group.MapGet("/{id:guid}", async (Guid id, RecipeDbContext db) =>
+        group.MapGet("/{id:guid}", async (Guid id, RecipeDbContext db, CancellationToken ct) =>
         {
             var item = await db.ShoppingListItems
                 .AsNoTracking()
-                .FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted).ConfigureAwait(false);
+                .FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted, ct).ConfigureAwait(false);
 
             return item is null ? Results.NotFound() : Results.Ok(item);
         })
@@ -50,7 +56,7 @@ public static class ShoppingListEndpoints
         .WithName("GetShoppingListItem");
 
         // POST - add new item
-        group.MapPost("/", async (ShoppingListItem item, RecipeDbContext db) =>
+        group.MapPost("/", async (ShoppingListItem item, RecipeDbContext db, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(item.Name))
             {
@@ -62,9 +68,12 @@ public static class ShoppingListEndpoints
             item.UpdatedAt = DateTime.UtcNow;
             item.IsBought = false;
             item.IsDeleted = false;
+            // Only foreign keys are accepted; nested entities must not be inserted from the request.
+            item.Recipe = null;
+            item.Ingredient = null;
 
             db.ShoppingListItems.Add(item);
-            await db.SaveChangesAsync().ConfigureAwait(false);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
             return Results.Created(ApiRoutes.ShoppingList.ById(item.Id), item);
         })
@@ -73,11 +82,16 @@ public static class ShoppingListEndpoints
         .WithName("AddShoppingListItem");
 
         // POST - add multiple items at once (e.g., from a recipe)
-        group.MapPost("/bulk", async (List<ShoppingListItem> items, RecipeDbContext db) =>
+        group.MapPost("/bulk", async (List<ShoppingListItem> items, RecipeDbContext db, CancellationToken ct) =>
         {
             if (items is null || items.Count == 0)
             {
                 return Results.BadRequest(new { Error = "Items list cannot be empty" });
+            }
+
+            if (items.Count > MaxBulkItems)
+            {
+                return Results.BadRequest(new { Error = $"Można dodać maksymalnie {MaxBulkItems} pozycji naraz" });
             }
 
             var invalidItems = items.Where(i => string.IsNullOrWhiteSpace(i.Name)).ToList();
@@ -94,26 +108,29 @@ public static class ShoppingListEndpoints
                 item.UpdatedAt = now;
                 item.IsBought = false;
                 item.IsDeleted = false;
+                item.Recipe = null;
+                item.Ingredient = null;
             }
 
             db.ShoppingListItems.AddRange(items);
-            await db.SaveChangesAsync().ConfigureAwait(false);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
             return Results.Created(ApiRoutes.ShoppingList.Base, items);
         })
         .Produces<List<ShoppingListItem>>(StatusCodes.Status201Created)
         .Produces(StatusCodes.Status400BadRequest)
-        .WithName("AddShoppingListItemsBulk");
+        .WithName("AddShoppingListItemsBulk")
+        .WithMetadata(new RequestSizeLimitAttribute(MaxBulkRequestBytes));
 
         // PUT - update item
-        group.MapPut("/{id:guid}", async (Guid id, ShoppingListItem updatedItem, RecipeDbContext db) =>
+        group.MapPut("/{id:guid}", async (Guid id, ShoppingListItem updatedItem, RecipeDbContext db, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(updatedItem.Name))
             {
                 return Results.BadRequest(new { Error = "Name is required" });
             }
 
-            var item = await db.ShoppingListItems.FindAsync(id).ConfigureAwait(false);
+            var item = await db.ShoppingListItems.FindAsync([id], ct).ConfigureAwait(false);
             if (item is null || item.IsDeleted)
             {
                 return Results.NotFound();
@@ -127,7 +144,7 @@ public static class ShoppingListEndpoints
             item.RecipeId = updatedItem.RecipeId;
             item.UpdatedAt = DateTime.UtcNow;
 
-            await db.SaveChangesAsync().ConfigureAwait(false);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
             return Results.Ok(item);
         })
         .Produces<ShoppingListItem>()
@@ -136,9 +153,9 @@ public static class ShoppingListEndpoints
         .WithName("UpdateShoppingListItem");
 
         // PATCH - mark as bought
-        group.MapPatch("/{id:guid}/bought", async (Guid id, BoughtRequest request, RecipeDbContext db) =>
+        group.MapPatch("/{id:guid}/bought", async (Guid id, BoughtRequest request, RecipeDbContext db, CancellationToken ct) =>
         {
-            var item = await db.ShoppingListItems.FindAsync(id).ConfigureAwait(false);
+            var item = await db.ShoppingListItems.FindAsync([id], ct).ConfigureAwait(false);
             if (item is null || item.IsDeleted)
             {
                 return Results.NotFound();
@@ -149,7 +166,7 @@ public static class ShoppingListEndpoints
             item.BoughtAt = DateTime.UtcNow;
             item.UpdatedAt = DateTime.UtcNow;
 
-            await db.SaveChangesAsync().ConfigureAwait(false);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
             return Results.Ok(item);
         })
         .Produces<ShoppingListItem>()
@@ -157,9 +174,9 @@ public static class ShoppingListEndpoints
         .WithName("MarkAsBought");
 
         // PATCH - unmark as bought
-        group.MapPatch("/{id:guid}/unbought", async (Guid id, RecipeDbContext db) =>
+        group.MapPatch("/{id:guid}/unbought", async (Guid id, RecipeDbContext db, CancellationToken ct) =>
         {
-            var item = await db.ShoppingListItems.FindAsync(id).ConfigureAwait(false);
+            var item = await db.ShoppingListItems.FindAsync([id], ct).ConfigureAwait(false);
             if (item is null || item.IsDeleted)
             {
                 return Results.NotFound();
@@ -170,7 +187,7 @@ public static class ShoppingListEndpoints
             item.BoughtAt = null;
             item.UpdatedAt = DateTime.UtcNow;
 
-            await db.SaveChangesAsync().ConfigureAwait(false);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
             return Results.Ok(item);
         })
         .Produces<ShoppingListItem>()
@@ -178,11 +195,16 @@ public static class ShoppingListEndpoints
         .WithName("MarkAsUnbought");
 
         // PATCH - mark multiple as bought (uses ExecuteUpdateAsync for better performance)
-        group.MapPatch("/bulk/bought", async (BulkBoughtRequest request, RecipeDbContext db) =>
+        group.MapPatch("/bulk/bought", async (BulkBoughtRequest request, RecipeDbContext db, CancellationToken ct) =>
         {
             if (request.Ids is null || request.Ids.Count == 0)
             {
                 return Results.BadRequest(new { Error = "Ids list cannot be empty" });
+            }
+
+            if (request.Ids.Count > MaxBulkItems)
+            {
+                return Results.BadRequest(new { Error = $"Można oznaczyć maksymalnie {MaxBulkItems} pozycji naraz" });
             }
 
             var now = DateTime.UtcNow;
@@ -192,18 +214,19 @@ public static class ShoppingListEndpoints
                     .SetProperty(s => s.IsBought, true)
                     .SetProperty(s => s.BoughtBy, request.BoughtBy)
                     .SetProperty(s => s.BoughtAt, now)
-                    .SetProperty(s => s.UpdatedAt, now)).ConfigureAwait(false);
+                    .SetProperty(s => s.UpdatedAt, now), ct).ConfigureAwait(false);
 
             return Results.Ok(new BulkOperationResponse(updatedCount));
         })
         .Produces<BulkOperationResponse>()
         .Produces(StatusCodes.Status400BadRequest)
-        .WithName("MarkMultipleAsBought");
+        .WithName("MarkMultipleAsBought")
+        .WithMetadata(new RequestSizeLimitAttribute(MaxBulkRequestBytes));
 
         // DELETE - remove item (soft delete)
-        group.MapDelete("/{id:guid}", async (Guid id, RecipeDbContext db) =>
+        group.MapDelete("/{id:guid}", async (Guid id, RecipeDbContext db, CancellationToken ct) =>
         {
-            var item = await db.ShoppingListItems.FindAsync(id).ConfigureAwait(false);
+            var item = await db.ShoppingListItems.FindAsync([id], ct).ConfigureAwait(false);
             if (item is null || item.IsDeleted)
             {
                 return Results.NotFound();
@@ -211,7 +234,7 @@ public static class ShoppingListEndpoints
 
             item.IsDeleted = true;
             item.UpdatedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync().ConfigureAwait(false);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
             return Results.NoContent();
         })
@@ -220,16 +243,16 @@ public static class ShoppingListEndpoints
         .WithName("DeleteShoppingListItem");
 
         // DELETE - permanently remove item from database (hard delete)
-        group.MapDelete("/{id:guid}/permanent", async (Guid id, RecipeDbContext db) =>
+        group.MapDelete("/{id:guid}/permanent", async (Guid id, RecipeDbContext db, CancellationToken ct) =>
         {
-            var item = await db.ShoppingListItems.FindAsync(id).ConfigureAwait(false);
+            var item = await db.ShoppingListItems.FindAsync([id], ct).ConfigureAwait(false);
             if (item is null)
             {
                 return Results.NotFound();
             }
 
             db.ShoppingListItems.Remove(item);
-            await db.SaveChangesAsync().ConfigureAwait(false);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
             return Results.NoContent();
         })
@@ -238,14 +261,14 @@ public static class ShoppingListEndpoints
         .WithName("HardDeleteShoppingListItem");
 
         // DELETE - clear bought items (uses ExecuteUpdateAsync for better performance)
-        group.MapDelete("/clear-bought", async (RecipeDbContext db) =>
+        group.MapDelete("/clear-bought", async (RecipeDbContext db, CancellationToken ct) =>
         {
             var now = DateTime.UtcNow;
             var deletedCount = await db.ShoppingListItems
                 .Where(s => s.IsBought && !s.IsDeleted)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(s => s.IsDeleted, true)
-                    .SetProperty(s => s.UpdatedAt, now)).ConfigureAwait(false);
+                    .SetProperty(s => s.UpdatedAt, now), ct).ConfigureAwait(false);
 
             return Results.Ok(new BulkOperationResponse(deletedCount));
         })
@@ -253,14 +276,14 @@ public static class ShoppingListEndpoints
         .WithName("ClearBoughtItems");
 
         // DELETE - clear entire list (uses ExecuteUpdateAsync for better performance)
-        group.MapDelete("/clear-all", async (RecipeDbContext db) =>
+        group.MapDelete("/clear-all", async (RecipeDbContext db, CancellationToken ct) =>
         {
             var now = DateTime.UtcNow;
             var deletedCount = await db.ShoppingListItems
                 .Where(s => !s.IsDeleted)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(s => s.IsDeleted, true)
-                    .SetProperty(s => s.UpdatedAt, now)).ConfigureAwait(false);
+                    .SetProperty(s => s.UpdatedAt, now), ct).ConfigureAwait(false);
 
             return Results.Ok(new BulkOperationResponse(deletedCount));
         })
@@ -268,7 +291,7 @@ public static class ShoppingListEndpoints
         .WithName("ClearAllShoppingList");
 
         // GET - list statistics
-        group.MapGet("/stats", async (RecipeDbContext db) =>
+        group.MapGet("/stats", async (RecipeDbContext db, CancellationToken ct) =>
         {
             var stats = await db.ShoppingListItems
                 .AsNoTracking()
@@ -278,7 +301,7 @@ public static class ShoppingListEndpoints
                     g.Count(),
                     g.Count(s => s.IsBought),
                     g.Count(s => !s.IsBought)))
-                .FirstOrDefaultAsync().ConfigureAwait(false);
+                .FirstOrDefaultAsync(ct).ConfigureAwait(false);
 
             return Results.Ok(stats ?? new ShoppingListStats(0, 0, 0));
         })

@@ -11,7 +11,7 @@ public static class RecipeEndpoints
             .RequireRateLimiting("fixed");
 
         // GET - all recipes without deleted ones (with pagination)
-        group.MapGet("/", async (int pageNumber = 1, int pageSize = 20, RecipeDbContext db = default!) =>
+        group.MapGet("/", async (int pageNumber = 1, int pageSize = 20, RecipeDbContext db = default!, CancellationToken ct = default) =>
         {
             if (pageNumber < 1) pageNumber = 1;
             if (pageSize < 1) pageSize = 20;
@@ -19,7 +19,7 @@ public static class RecipeEndpoints
 
             var totalCount = await db.Recipes
                 .Where(r => !r.IsDeleted)
-                .CountAsync().ConfigureAwait(false);
+                .CountAsync(ct).ConfigureAwait(false);
 
             var recipes = await db.Recipes
                 .AsNoTracking()
@@ -30,7 +30,7 @@ public static class RecipeEndpoints
                 .OrderByDescending(r => r.CreatedAt)
                 .Skip((pageNumber - 1) * pageSize)
                 .Take(pageSize)
-                .ToListAsync().ConfigureAwait(false);
+                .ToListAsync(ct).ConfigureAwait(false);
 
             return Results.Ok(new
             {
@@ -44,26 +44,26 @@ public static class RecipeEndpoints
         .WithName("GetAllRecipes");
 
         // GET - single recipe
-        group.MapGet("/{id:guid}", async (Guid id, RecipeDbContext db) =>
+        group.MapGet("/{id:guid}", async (Guid id, RecipeDbContext db, CancellationToken ct) =>
         {
             var recipe = await db.Recipes
                 .AsNoTracking()
                 .Include(r => r.Category)
                 .Include(r => r.Ingredients)
                     .ThenInclude(ri => ri.Ingredient)
-                .FirstOrDefaultAsync(r => r.Id == id).ConfigureAwait(false);
+                .FirstOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
 
             return recipe is null ? Results.NotFound() : Results.Ok(recipe);
         })
         .WithName("GetRecipeById");
 
         // GET - recipe image
-        group.MapGet("/{id:guid}/image", async (Guid id, RecipeDbContext db) =>
+        group.MapGet("/{id:guid}/image", async (Guid id, RecipeDbContext db, CancellationToken ct) =>
         {
             var recipe = await db.Recipes
                 .Where(r => r.Id == id)
                 .Select(r => new { r.Image, r.ImageContentType })
-                .FirstOrDefaultAsync().ConfigureAwait(false);
+                .FirstOrDefaultAsync(ct).ConfigureAwait(false);
 
             if (recipe?.Image is null)
                 return Results.NotFound();
@@ -73,25 +73,25 @@ public static class RecipeEndpoints
         .WithName("GetRecipeImage");
 
         // POST - create new recipe
-        group.MapPost("/", async (Recipe recipe, RecipeDbContext db) =>
+        group.MapPost("/", async (Recipe recipe, RecipeDbContext db, CancellationToken ct) =>
         {
             recipe.Id = recipe.Id == Guid.Empty ? Guid.NewGuid() : recipe.Id;
             recipe.CreatedAt = DateTime.UtcNow;
             recipe.UpdatedAt = DateTime.UtcNow;
 
             db.Recipes.Add(recipe);
-            await db.SaveChangesAsync().ConfigureAwait(false);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
             return Results.Created(ApiRoutes.Recipes.ById(recipe.Id), recipe);
         })
         .WithName("CreateRecipe");
 
         // PUT - update recipe
-        group.MapPut("/{id:guid}", async (Guid id, Recipe updatedRecipe, RecipeDbContext db) =>
+        group.MapPut("/{id:guid}", async (Guid id, Recipe updatedRecipe, RecipeDbContext db, CancellationToken ct) =>
         {
             var recipe = await db.Recipes
                 .Include(r => r.Ingredients)
-                .FirstOrDefaultAsync(r => r.Id == id).ConfigureAwait(false);
+                .FirstOrDefaultAsync(r => r.Id == id, ct).ConfigureAwait(false);
 
             if (recipe is null)
                 return Results.NotFound();
@@ -107,7 +107,6 @@ public static class RecipeEndpoints
             recipe.CategoryId = updatedRecipe.CategoryId;
             recipe.UpdatedAt = DateTime.UtcNow;
 
-            // Aktualizacja sk³adników - usuñ stare, dodaj nowe
             db.RecipeIngredients.RemoveRange(recipe.Ingredients);
             foreach (var ingredient in updatedRecipe.Ingredients)
             {
@@ -115,28 +114,28 @@ public static class RecipeEndpoints
                 db.RecipeIngredients.Add(ingredient);
             }
 
-            await db.SaveChangesAsync().ConfigureAwait(false);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
             return Results.Ok(recipe);
         })
         .WithName("UpdateRecipe");
 
         // DELETE - soft delete
-        group.MapDelete("/{id:guid}", async (Guid id, RecipeDbContext db) =>
+        group.MapDelete("/{id:guid}", async (Guid id, RecipeDbContext db, CancellationToken ct) =>
         {
-            var recipe = await db.Recipes.FindAsync(id).ConfigureAwait(false);
+            var recipe = await db.Recipes.FindAsync([id], ct).ConfigureAwait(false);
             if (recipe is null)
                 return Results.NotFound();
 
             recipe.IsDeleted = true;
             recipe.UpdatedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync().ConfigureAwait(false);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
             return Results.NoContent();
         })
         .WithName("DeleteRecipe");
 
         // Search
-        group.MapGet("/search", async (string query, RecipeDbContext db) =>
+        group.MapGet("/search", async (string query, RecipeDbContext db, CancellationToken ct) =>
         {
             var recipes = await db.Recipes
                 .AsNoTracking()
@@ -144,7 +143,7 @@ public static class RecipeEndpoints
                 .Where(r => !r.IsDeleted &&
                     (r.Title.Contains(query) || r.Description.Contains(query)))
                 .OrderByDescending(r => r.CreatedAt)
-                .ToListAsync().ConfigureAwait(false);
+                .ToListAsync(ct).ConfigureAwait(false);
             return Results.Ok(recipes);
         })
         .WithName("SearchRecipes");

@@ -19,9 +19,10 @@ public static class SyncEndpoints
             SyncRequest request,
             IValidator<SyncRequest> validator,
             ISyncService syncService,
-            ILogger<ISyncService> logger) =>
+            ILogger<ISyncService> logger,
+            CancellationToken ct) =>
         {
-            var validationResult = await validator.ValidateAsync(request).ConfigureAwait(false);
+            var validationResult = await validator.ValidateAsync(request, ct).ConfigureAwait(false);
             if (!validationResult.IsValid)
             {
                 logger.LogWarning("Sync request validation failed: {Errors}",
@@ -48,9 +49,10 @@ public static class SyncEndpoints
             SyncRequest request,
             IValidator<SyncRequest> validator,
             ISyncService syncService,
-            ILogger<ISyncService> logger) =>
+            ILogger<ISyncService> logger,
+            CancellationToken ct) =>
         {
-            var validationResult = await validator.ValidateAsync(request).ConfigureAwait(false);
+            var validationResult = await validator.ValidateAsync(request, ct).ConfigureAwait(false);
             if (!validationResult.IsValid)
             {
                 logger.LogWarning("Upload-all request validation failed: {Errors}",
