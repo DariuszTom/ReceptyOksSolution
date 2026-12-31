@@ -29,6 +29,7 @@ public class RecipesViewModelTests
         _mockDatabase = new Mock<ILocalDatabase>();
         _mockSyncService = new Mock<ISyncService>();
         _mockLogger = new Mock<ILogger<RecipesViewModel>>();
+        _mockDatabase.Setup(x => x.GetCategoriesAsync()).ReturnsAsync([]);
 
         _viewModel = new RecipesViewModel(
             _mockDatabase.Object,
@@ -425,6 +426,130 @@ public class RecipesViewModelTests
 
         // Assert
         _mockDatabase.Verify(x => x.GetRecipesAsync(), Times.AtLeastOnce);
+    }
+
+    #endregion
+
+    #region Filter Tests
+
+    [Test]
+    public async Task LoadRecipesAsync_WhenCategorySelected_ReturnsOnlyRecipesInCategory()
+    {
+        // Arrange
+        var categoryId = Guid.NewGuid();
+        _mockDatabase.Setup(x => x.GetCategoriesAsync())
+            .ReturnsAsync([new CategoryLocal { Id = categoryId, Name = "Obiady" }]);
+        _mockDatabase.Setup(x => x.GetRecipesAsync())
+            .ReturnsAsync(
+            [
+                new RecipeLocal { Id = Guid.NewGuid(), Title = "In category", CategoryId = categoryId },
+                new RecipeLocal { Id = Guid.NewGuid(), Title = "Other", CategoryId = Guid.NewGuid() },
+                new RecipeLocal { Id = Guid.NewGuid(), Title = "No category" }
+            ]);
+        await _viewModel.LoadRecipesCommand.ExecuteAsync(null);
+
+        // Act
+        _viewModel.SelectCategoryFilterCommand.Execute(_viewModel.CategoryFilters.Single(f => f.CategoryId == categoryId));
+        await Task.Delay(100);
+
+        // Assert
+        Assert.That(_viewModel.Recipes.Select(r => r.Title), Is.EqualTo(new[] { "In category" }));
+        Assert.That(_viewModel.CategoryFilters.Single(f => f.IsSelected).CategoryId, Is.EqualTo(categoryId));
+    }
+
+    [Test]
+    public void FilterByCategory_WithCategory_ReturnsOnlyMatchingRecipes()
+    {
+        // Arrange
+        var categoryId = Guid.NewGuid();
+        var recipes = new List<RecipeLocal>
+        {
+            new() { Title = "Match", CategoryId = categoryId },
+            new() { Title = "Wrong category", CategoryId = Guid.NewGuid() },
+            new() { Title = "No category" }
+        };
+
+        // Act
+        var result = RecipesViewModel.FilterByCategory(recipes, categoryId).ToList();
+
+        // Assert
+        Assert.That(result.Select(r => r.Title), Is.EqualTo(new[] { "Match" }));
+    }
+
+    [Test]
+    public void FilterByCategory_WithNoCategory_ReturnsAllRecipes()
+    {
+        // Arrange
+        var recipes = new List<RecipeLocal> { new() { Title = "A" }, new() { Title = "B" } };
+
+        // Act
+        var result = RecipesViewModel.FilterByCategory(recipes, null).ToList();
+
+        // Assert
+        Assert.That(result, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public async Task SelectCategoryFilter_WhenAllSelected_ReloadsAllRecipes()
+    {
+        // Arrange
+        var categoryId = Guid.NewGuid();
+        _mockDatabase.Setup(x => x.GetCategoriesAsync())
+            .ReturnsAsync([new CategoryLocal { Id = categoryId, Name = "Obiady" }]);
+        _mockDatabase.Setup(x => x.GetRecipesAsync())
+            .ReturnsAsync(
+            [
+                new RecipeLocal { Id = Guid.NewGuid(), Title = "In category", CategoryId = categoryId },
+                new RecipeLocal { Id = Guid.NewGuid(), Title = "Other" }
+            ]);
+        await _viewModel.LoadRecipesCommand.ExecuteAsync(null);
+        _viewModel.SelectCategoryFilterCommand.Execute(_viewModel.CategoryFilters.Single(f => f.CategoryId == categoryId));
+        await Task.Delay(100);
+
+        // Act
+        _viewModel.SelectCategoryFilterCommand.Execute(_viewModel.CategoryFilters.Single(f => f.CategoryId is null));
+        await Task.Delay(100);
+
+        // Assert
+        Assert.That(_viewModel.SelectedCategoryId, Is.Null);
+        Assert.That(_viewModel.Recipes, Has.Count.EqualTo(2));
+        Assert.That(_viewModel.CategoryFilters.Single(f => f.IsSelected).CategoryId, Is.Null);
+    }
+
+    [Test]
+    public void ToggleCategoryFilter_FlipsIsCategoryFilterExpanded()
+    {
+        // Arrange
+        Assert.That(_viewModel.IsCategoryFilterExpanded, Is.False);
+
+        // Act
+        _viewModel.ToggleCategoryFilterCommand.Execute(null);
+
+        // Assert
+        Assert.That(_viewModel.IsCategoryFilterExpanded, Is.True);
+    }
+
+    [Test]
+    public async Task LoadRecipesAsync_WhenSelectedCategoryNoLongerExists_ResetsCategoryFilter()
+    {
+        // Arrange
+        var categoryId = Guid.NewGuid();
+        var categories = new List<CategoryLocal> { new() { Id = categoryId, Name = "Obiady" } };
+        _mockDatabase.Setup(x => x.GetCategoriesAsync()).ReturnsAsync(() => categories);
+        _mockDatabase.Setup(x => x.GetRecipesAsync()).ReturnsAsync([]);
+        await _viewModel.LoadRecipesCommand.ExecuteAsync(null);
+        _viewModel.SelectCategoryFilterCommand.Execute(_viewModel.CategoryFilters.Single(f => f.CategoryId == categoryId));
+        await Task.Delay(100);
+
+        // Act
+        categories = [];
+        await _viewModel.LoadRecipesCommand.ExecuteAsync(null);
+        await Task.Delay(100);
+
+        // Assert
+        Assert.That(_viewModel.SelectedCategoryId, Is.Null);
+        Assert.That(_viewModel.CategoryFilters, Has.Count.EqualTo(1));
+        Assert.That(_viewModel.CategoryFilters[0].IsSelected, Is.True);
     }
 
     #endregion

@@ -12,7 +12,40 @@
              Shell.NavBarIsVisible="False"
              Background="{AppThemeBinding Light={StaticResource Gray100}, Dark={StaticResource BlackBrownPurpleGradient}}">
 
-    <Grid RowDefinitions="Auto,Auto,*">
+    <ContentPage.Resources>
+        <DataTemplate x:Key="FilterChipTemplate" x:DataType="vm:RecipeFilterOption">
+            <Border Padding="14,8"
+                    StrokeThickness="1"
+                    StrokeShape="RoundRectangle 18"
+                    Stroke="{AppThemeBinding Light={StaticResource Gray200}, Dark={StaticResource Gray600}}"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray900}}">
+                <Border.Triggers>
+                    <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                        <Setter Property="BackgroundColor" Value="{StaticResource Primary}"/>
+                        <Setter Property="Stroke" Value="{StaticResource Primary}"/>
+                    </DataTrigger>
+                </Border.Triggers>
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer
+                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RecipesViewModel}}, Path=SelectCategoryFilterCommand}"
+                        CommandParameter="{Binding .}"/>
+                </Border.GestureRecognizers>
+                <Label Text="{Binding Label}"
+                       FontSize="13"
+                       FontAttributes="Bold"
+                       VerticalOptions="Center"
+                       TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray200}}">
+                    <Label.Triggers>
+                        <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
+                            <Setter Property="TextColor" Value="{StaticResource White}"/>
+                        </DataTrigger>
+                    </Label.Triggers>
+                </Label>
+            </Border>
+        </DataTemplate>
+    </ContentPage.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
 
         <!-- Custom Header -->
         <Grid Grid.Row="0"
@@ -99,8 +132,43 @@
             </Grid>
         </Border>
 
+        <!-- Category filter (collapsible) -->
+        <VerticalStackLayout Grid.Row="2" Spacing="8" Margin="0,0,0,8">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="16,0">
+                <Grid.GestureRecognizers>
+                    <TapGestureRecognizer Command="{Binding ToggleCategoryFilterCommand}"/>
+                </Grid.GestureRecognizers>
+                <Image HeightRequest="18" WidthRequest="18" VerticalOptions="Center">
+                    <Image.Source>
+                        <FontImageSource Glyph="{x:Static icons:MaterialOutlined.Filter_list}"
+                                         FontFamily="MaterialSymbolsOutlined"
+                                         Color="{StaticResource Primary}"
+                                         Size="18"/>
+                    </Image.Source>
+                </Image>
+                <Label Grid.Column="1"
+                       Text="Kategorie"
+                       Style="{StaticResource CaptionLabel}"
+                       VerticalOptions="Center"/>
+                <Label Grid.Column="2"
+                       Text="{Binding IsCategoryFilterExpanded, Converter={StaticResource BoolToExpandIconConverter}}"
+                       FontFamily="MaterialSymbolsOutlined"
+                       FontSize="22"
+                       TextColor="{StaticResource Gray400}"
+                       VerticalOptions="Center"/>
+            </Grid>
+            <ScrollView Orientation="Horizontal"
+                        HorizontalScrollBarVisibility="Never"
+                        IsVisible="{Binding IsCategoryFilterExpanded}">
+                <HorizontalStackLayout Spacing="8"
+                                       Padding="16,0"
+                                       BindableLayout.ItemsSource="{Binding CategoryFilters}"
+                                       BindableLayout.ItemTemplate="{StaticResource FilterChipTemplate}"/>
+            </ScrollView>
+        </VerticalStackLayout>
+
         <!-- Recipe list -->
-        <RefreshView Grid.Row="2"
+        <RefreshView Grid.Row="3"
                      IsRefreshing="{Binding IsRefreshing}"
                      Command="{Binding LoadRecipesCommand}"
                      RefreshColor="{StaticResource Primary}">
@@ -283,7 +351,7 @@
         </RefreshView>
 
         <!-- FAB - Add button -->
-        <Button Grid.Row="2"
+        <Button Grid.Row="3"
                 WidthRequest="64"
                 HeightRequest="64"
                 CornerRadius="32"
